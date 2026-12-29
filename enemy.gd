@@ -19,6 +19,7 @@ var strike := Rect2()    # active claw or bite area
 var stag := 0.0          # staggered: open to an execution
 var last := ""
 var awake := false
+var bleed := 0.0         # a wolf-fang wound: when it runs out it costs 1 health
 var art: Beast
 
 func setup(k: String, p: Vector2, g) -> Enemy:

@@ -25,21 +25,36 @@ var heal_t := 0.0
 var safe := Vector2.ZERO
 var struck: Array = []
 var art: Beast
+var owned: Array = []      # part ids, see parts.gd
+var worn := {}             # slot -> part id
+var air_jump := false
+var hide_cd := 0.0
+var combo := 0
 
 func _init() -> void:
 	art = Beast.new().setup("tiger")
 	add_child(art)
+
+func has(id: String) -> bool:
+	return id in worn.values()
+
+func wear(id: String) -> void:
+	var s: String = Parts.ALL[id].slot
+	if worn.get(s) == id: worn.erase(s)
+	else: worn[s] = id
+	art.graft = worn
 
 func box() -> Rect2:
 	return Rect2(position.x - hw, position.y - hh, hw * 2, hh)
 
 # i: x, y (-1 up, 1 down), jump, jump_p, atk_p, dash_p, heal
 func step(dt: float, i: Dictionary) -> void:
-	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv"]: set(k, maxf(0, get(k) - dt))
+	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv", "hide_cd"]: set(k, maxf(0, get(k) - dt))
 	if i.jump_p: buf = 0.12
 	if floor_:
 		coyote = 0.09
 		dash_ok = true
+		air_jump = true
 		if game.level.solid(position + Vector2(-hw, 5)) and game.level.solid(position + Vector2(hw, 5)): safe = position
 	var healing: bool = i.heal and floor_ and blood >= 33 and hp < 5 and dash_t <= 0
 	if healing:
@@ -60,21 +75,25 @@ func step(dt: float, i: Dictionary) -> void:
 		game.pounce_hits(self)
 		if dash_t <= 0: vel.x = face * RUN
 	else:
-		var want: float = 0.0 if healing else i.x * RUN
+		var want: float = 0.0 if healing else i.x * RUN * (1.25 if has("wolflegs") else 1.0)
 		if lock <= 0: vel.x = move_toward(vel.x, want, (3600 if floor_ else 2600) * dt)
 		vel.y = minf(vel.y + GRAV * dt, 950)
 		if not i.jump and vel.y < -260: vel.y = move_toward(vel.y, -260, 5200 * dt)
 		var hold: bool = wall != 0 and not floor_ and i.x == wall
-		if hold and vel.y > 130: vel.y = 130; dash_ok = true
+		if hold and vel.y > 130: vel.y = 130; dash_ok = true; air_jump = true
+		if has("wings") and i.jump and not floor_ and vel.y > 150: vel.y = 150
 		if buf > 0 and not healing:
 			if i.y > 0 and floor_ and game.level.tile(int(position.x / 48), int((position.y + 4) / 48)) == 2:
 				position.y += 3; buf = 0; drop = true
 			elif coyote > 0:
-				vel.y = JUMP; buf = 0; coyote = 0; game.sfx.play("jump"); game.fx.dust(position, 5)
+				vel.y = JUMP * (1.13 if has("lionlegs") else 1.0); buf = 0; coyote = 0; game.sfx.play("jump"); game.fx.dust(position, 5)
 			elif wall_side() != 0:
 				var w := wall_side()
 				vel = Vector2(-w * 350, JUMP * 0.95); face = -w; lock = 0.13; buf = 0; dash_ok = true
 				game.sfx.play("jump"); game.fx.dust(position + Vector2(w * hw, -18), 6)
+			elif has("wings") and air_jump:
+				vel.y = JUMP * 0.88; buf = 0; air_jump = false
+				game.sfx.play("dash", -4, 1.3); game.fx.dust(position - Vector2(0, 14), 12, Color("d8c7ae"), 200)
 	if i.atk_p and atk_cd <= 0 and dash_t <= 0 and not healing: attack(i.y)
 	var was := vel.y
 	game.level.slide(self, dt)
@@ -88,7 +107,8 @@ func wall_side() -> int:
 	return 0
 
 func attack(y: float) -> void:
-	atk_cd = 0.3
+	var big := has("paws")
+	atk_cd = 0.4 if big else 0.3
 	var d := Vector2(face, 0)
 	if y < 0: d = Vector2.UP
 	elif y > 0 and not floor_: d = Vector2.DOWN
@@ -96,12 +116,21 @@ func attack(y: float) -> void:
 	art.aim = Vector2(1, 0) if d.x != 0 else d
 	art.head_rot = 0.0 if d.x != 0 else d.y * 0.5
 	var c := position + Vector2(0, -24)
-	game.fx.arc(c + d * 14, d.angle(), 74)
+	game.fx.arc(c + d * 14, d.angle(), 100 if big else 74)
 	game.sfx.play("swipe")
 	var r := Rect2(c + d * 48 - Vector2(48, 34), Vector2(96, 68)) if d.x != 0 else Rect2(c + d * 48 - Vector2(40, 46), Vector2(80, 92))
-	var got: bool = game.claw(r, d)
+	if big: r = r.grow(16)
+	var dmg := 2 if big else 1
+	if has("talons") and d == Vector2.DOWN: dmg = 3
+	var got: bool = game.claw(r, d, dmg)
+	if got and has("jaws"):
+		combo += 1
+		if combo % 3 == 2: art.jaw = 1.0   # the next one is the bite
+	if has("tail") and d.x != 0:
+		game.fx.arc(c - d * 14, (-d).angle(), 82)
+		game.claw(Rect2(c - d * 52 - Vector2(48, 30), Vector2(96, 60)), -d, 1)
 	if d == Vector2.DOWN and (got or game.level.spiked(position + Vector2(0, 40)) or game.level.spiked(position + Vector2(0, 64))):
-		vel.y = -640; dash_ok = true; coyote = 0
+		vel.y = -640; dash_ok = true; air_jump = true; coyote = 0
 	elif got and d.x != 0:
 		vel.x = -d.x * 190; lock = 0.07
 

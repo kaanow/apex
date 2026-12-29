@@ -8,10 +8,13 @@ var sfx: Sfx
 var pad: Pad
 var world: Node2D
 var hud: Hud
+var body: Body
 var actors: Node2D
 var enemies: Array = []
+var loot: Array = []       # dropped body parts: {id, n (its picture), vel, life}
+var luck := 0.0
 var shots: Array = []      # rocks and shockwaves: [pos, vel, kind, life]
-var mode := "title"        # title, play, kill, dead, won
+var mode := "title"        # title, play, body, kill, dead, won
 var den := 0
 var cam := Vector2.ZERO
 var zoom := 1.0
@@ -92,6 +95,10 @@ class Front extends Node2D:
 				draw_circle(s[0], 20, Color("07090e")); draw_circle(s[0], 17, Color("52656e")); draw_circle(s[0] + Vector2(-5, -5), 7, Color("7b929c"))
 			else:
 				for k in 4: draw_colored_polygon(PackedVector2Array([s[0] + Vector2(k * 13 - 30, 0), s[0] + Vector2(k * 13 - 12, 0), s[0] + Vector2(k * 13 - 21 + signf(s[1].x) * 8, -22 - 18 * absf(sin(game.clock * 20 + k)))]), Color("cfe6ea"))
+		for l in game.loot:
+			var p: Vector2 = l.n.position
+			draw_texture_rect(game.glow, Rect2(p - Vector2(80, 80), Vector2(160, 160)), false, Color(1, 0.8, 0.35, 0.6 + 0.2 * sin(game.clock * 5)))
+			draw_string(game.f_body, p + Vector2(-120, -44), Parts.ALL[l.id].name, HORIZONTAL_ALIGNMENT_CENTER, 240, 25, Color("ffe2a6"))
 		for e in game.enemies:
 			if e.stag > 0 and game.mode == "play":
 				var p: Vector2 = e.position + Vector2(0, -e.hh - 34 + sin(game.clock * 9) * 4)
@@ -149,6 +156,78 @@ class Hud extends Node2D:
 			text(game.f_body, v.y * 0.38 + 66, "Nothing left above you.  %d kills, %d deaths, %d:%02d" % [game.kills, game.deaths, int(game.clock) / 60, int(game.clock) % 60], 32, Color.WHITE)
 			text(game.f_body, v.y * 0.38 + 120, "Tap to hunt again", 30, Color("9fb8bd"))
 
+# The body screen: one row per slot, one box per part.
+class Body extends Node2D:
+	var game
+	var icons := {}
+	func _ready() -> void:
+		for id in Parts.ALL:
+			var b := Beast.new().setup(Parts.ALL[id].from)
+			b.only = Parts.ALL[id].icon
+			b.jaw = 0.5
+			icons[id] = b
+			add_child(b)
+	func boxes() -> Dictionary:
+		var v: Vector2 = game.view
+		var out := {}
+		var side := 88.0
+		var w := minf(330, (v.x - side - 40) / 3)
+		var x0 := (v.x - side - w * 3) / 2 + side
+		var h := minf(150, (v.y - 110) / 5)
+		var y0 := 92.0 if v.x > v.y else 150.0
+		for i in Parts.SLOTS.size():
+			var n := 0
+			for id in Parts.ALL:
+				if Parts.ALL[id].slot != Parts.SLOTS[i]: continue
+				out[id] = Rect2(x0 + n * w + 4, y0 + i * h + 4, w - 8, h - 8)
+				n += 1
+		return out
+	func shut() -> Rect2:
+		return Rect2(game.view.x - 160, 20, 140, 56)
+	func _process(_dt: float) -> void:
+		visible = game.mode == "body"
+		if not visible: return
+		var bs := boxes()
+		for id in icons:
+			var b: Beast = icons[id]
+			var r: Rect2 = bs[id]
+			b.visible = id in game.player.owned
+			var wide := r.size.x > 250
+			var sp: Dictionary = Beast.SPEC[b.kind]
+			var span: float = {"head": sp.hs * 3.4, "leg": sp.H * 1.0 + sp.lw, "tail": sp.tail * 1.1, "wing": 60.0, "front": sp.L * 0.8}[b.only]
+			b.scale = Vector2.ONE * (54.0 if wide else 27.0) / span
+			b.position = r.position + (Vector2(48, r.size.y * 0.5) if wide else Vector2(r.size.x - 34, 26))
+			if b.only in ["tail", "wing"]: b.position.x += 18
+		queue_redraw()
+	func _draw() -> void:
+		var v: Vector2 = game.view
+		var f: Font = game.f_body
+		draw_rect(Rect2(Vector2.ZERO, v), Color(0.03, 0.04, 0.06, 0.99))
+		draw_string(game.f_head, Vector2(28, 64), "YOUR BODY", HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color("d3131f"))
+		var s := shut()
+		draw_rect(s, Color(1, 1, 1, 0.12))
+		draw_string(f, s.position + Vector2(0, 38), "Close", HORIZONTAL_ALIGNMENT_CENTER, s.size.x, 30, Color.WHITE)
+		var bs := boxes()
+		var seen := {}
+		for id in bs:
+			var r: Rect2 = bs[id]
+			var p: Dictionary = Parts.ALL[id]
+			if not seen.has(p.slot):
+				seen[p.slot] = true
+				draw_string(f, Vector2(r.position.x - 84, r.get_center().y + 9), Parts.TITLE[p.slot], HORIZONTAL_ALIGNMENT_LEFT, 80, 28, Color("9fb8bd"))
+			var on: bool = game.player.has(id)
+			var got: bool = id in game.player.owned
+			draw_rect(r, Color("5a1218") if on else Color(1, 1, 1, 0.08 if got else 0.03))
+			if on: draw_rect(r, Color("ff3b46"), false, 3)
+			if not got:
+				draw_string(f, Vector2(r.position.x, r.get_center().y + 9), "Not found", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, Color(1, 1, 1, 0.28))
+				continue
+			var wide := r.size.x > 250
+			var x := r.position.x + (100 if wide else 10)
+			var w := r.size.x - (108 if wide else 18)
+			draw_string(f, Vector2(x, r.position.y + 32), p.name, HORIZONTAL_ALIGNMENT_LEFT, w if wide else w - 40, 27 if wide else 25, Color.WHITE)
+			draw_multiline_string(f, Vector2(x, r.position.y + 58), p.does, HORIZONTAL_ALIGNMENT_LEFT, w, 23, 3, Color("c9d6d6"))
+
 func _ready() -> void:
 	randomize()
 	glow = GradientTexture2D.new()
@@ -172,6 +251,7 @@ func _ready() -> void:
 	var hl := CanvasLayer.new(); add_child(hl)
 	hud = Hud.new(); hud.game = self; hl.add_child(hud)
 	pad = Pad.new(); pad.game = self; pad.used = DisplayServer.is_touchscreen_available(); hl.add_child(pad)
+	body = Body.new(); body.game = self; hl.add_child(body)
 	get_tree().root.size_changed.connect(relayout)
 	relayout()
 	restart()
@@ -198,6 +278,9 @@ func restart() -> void:
 func respawn() -> void:
 	for e in enemies: e.queue_free()
 	enemies.clear(); shots.clear(); fx.wipe()
+	for l in loot: gain(l.id, true)   # never lose a part by dying
+	for l in loot: l.n.queue_free()
+	loot.clear()
 	level.gate_shut = false
 	boss = null; focus = null; zoom_to = base_zoom()
 	for s in level.spawns:
@@ -230,13 +313,29 @@ func step(dt: float) -> void:
 			if mode == "title": mode = "play"
 			elif mode == "dead": respawn()
 			else: restart()
+	elif mode == "body":
+		if i.get("body", false) or body.shut().has_point(i.get("spot", Vector2.INF)): mode = "play"
+		else:
+			var bs := body.boxes()
+			for id in bs:
+				if bs[id].has_point(i.get("spot", Vector2.INF)) and id in player.owned:
+					player.wear(id); sfx.play("squelch", -4)
+		return
+	elif i.get("body", false) and mode == "play" and player.owned.size() > 0: mode = "body"
 	elif frozen > 0: frozen -= dt
 	elif mode == "play":
 		clock += dt
 		player.step(dt, i)
 		for e in enemies.duplicate():
+			if e.bleed > 0 and e.stag <= 0:
+				e.bleed -= dt
+				if randf() < 0.3: fx.spray(e.position - Vector2(0, e.hh * 0.5), Vector2.UP, 1, 120, 1.4)
+				if e.bleed <= 0:
+					hit(e, 1, Vector2.UP, true)
+					if mode != "play" or e.is_queued_for_deletion(): continue
 			if absf(e.position.x - player.position.x) < 1100 and absf(e.position.y - player.position.y) < 700: e.step(dt)
 		_shots(dt)
+		_loot(dt)
 		_contact()
 		_places()
 	fx.step(dt)
@@ -289,6 +388,11 @@ func _contact() -> void:
 
 func hurt(dir: Vector2, spikes := false) -> void:
 	if mode != "play" or (player.inv > 0 and not spikes): return
+	if not spikes and player.has("hide") and player.hide_cd <= 0:
+		player.hide_cd = 12; player.inv = 0.9; player.vel = Vector2(dir.x * 260, -200); player.lock = 0.12
+		sfx.play("hit", 0, 0.6); shake = 6
+		fx.dust(player.position - Vector2(0, 26), 16, Color("7f9f72"), 260)
+		return
 	player.hp -= 1
 	player.inv = 1.2
 	player.dash_t = 0
@@ -305,10 +409,12 @@ func hurt(dir: Vector2, spikes := false) -> void:
 
 # --- the player's attacks -------------------------------------------------
 
-func claw(r: Rect2, d: Vector2) -> bool:
+func claw(r: Rect2, d: Vector2, dmg := 1) -> bool:
 	var got := false
 	for e in enemies.duplicate():
-		if r.intersects(e.box()): got = true; hit(e, 1, d)
+		if r.intersects(e.box()): 
+			if player.has("jaws") and not got and player.combo % 3 == 2: dmg += 2; sfx.play("crunch", 3)
+			got = true; hit(e, dmg, d)
 	for s in shots.duplicate():
 		if s[2] == "rock" and r.has_point(s[0]): shots.erase(s); fx.dust(s[0], 12); got = true
 	return got
@@ -318,20 +424,21 @@ func pounce_hits(p: Player) -> void:
 		if e not in p.struck and p.box().grow(8).intersects(e.box()):
 			p.struck.append(e); hit(e, 1, Vector2(p.face, 0))
 
-func hit(e: Enemy, dmg: int, d: Vector2) -> void:
+func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 	if e.kind == "bear" and not e.awake: return
 	if e.stag > 0:
 		if mode == "play": execute(e)
 		return
 	e.hp -= dmg
+	if player.has("fangs") and not bleeding and e.bleed <= 0: e.bleed = 1.1
 	e.art.flash = 1.0
-	player.blood = minf(100, player.blood + 11)
+	player.blood = minf(100, player.blood + (0 if bleeding else 19 if player.has("mane") else 11))
 	player.art.gore = minf(1, player.art.gore + 0.07)
 	var at := e.position + Vector2(clampf(player.position.x - e.position.x, -e.hw * 0.7, e.hw * 0.7), -e.hh * 0.55)
 	fx.spray(at, (d + Vector2(0, -0.35)).normalized(), 16)
 	fx.spray(at, -d, 5, 220)
 	sfx.play("hit"); sfx.play("squelch", -7, 1.4)
-	frozen = 0.045; shake = maxf(shake, 4)
+	frozen = 0.0 if bleeding else 0.045; shake = maxf(shake, 4)
 	if e.kind != "bear": e.vel.x += d.x * (190 if not e.big() else 70)
 	if e.hp <= 0:
 		if e.big():
@@ -347,6 +454,7 @@ func die(e: Enemy, d: Vector2) -> void:
 	var how: String = ["head", "half", "burst"].pick_random()
 	if d.y > 0.5: how = "burst"
 	tear(e.kind, e.position, e.face, d, how)
+	drop_part(e.kind, e.position)
 	say({"head": ["DECAPITATED", "HEADLESS"], "half": ["TORN IN HALF", "GUTTED"], "burst": ["RIPPED APART", "SHREDDED"]}[how].pick_random(), 1.1)
 	sfx.play("crunch"); sfx.play("squelch", 3, 0.8)
 	shake = 11; frozen = 0.08
@@ -428,9 +536,10 @@ func execute(e: Enemy) -> void:
 		fx.gib(e.kind, "rear", e.position - Vector2(side * s.L * 0.25, s.H), side, Vector2(-side * 90, -60))
 		sfx.play("boom")
 	var was_bear := e.kind == "bear"
+	drop_part(e.kind, e.position)
 	e.queue_free()
 	kills += 1
-	player.hp = mini(5, player.hp + 1); player.blood = 100
+	player.hp = mini(5, player.hp + (2 if player.has("mane") else 1)); player.blood = 100
 	pa.rotation = 0; pa.head_rot = 0; pa.jaw = 0
 	player.position = Vector2(clampf(player.position.x, 3 * T, (Level.W - 5) * T), y - 1)
 	player.inv = 0.8
@@ -440,8 +549,48 @@ func execute(e: Enemy) -> void:
 		bear_dead = true; boss = null; shots.clear()
 		level.gate_shut = false
 		sfx.play("roar", 5, 1.2)
-		await wait(2.6)
+		await wait(5.0)   # time to grab what it dropped
+		while mode == "body": await wait(0.3)
 		if mode == "play": mode = "won"; cap_t = 0
+
+# --- body parts -----------------------------------------------------------
+
+func drop_part(kind: String, p: Vector2) -> void:
+	var id := Parts.roll(kind, player.owned + loot.map(func(l): return l.id), luck)
+	if id == "":
+		luck += 0.15
+		return
+	luck = 0
+	var b := Beast.new().setup(kind)
+	b.only = Parts.ALL[id].icon
+	b.gore = 1
+	b.scale = Vector2.ONE * (0.9 if kind != "bear" else 0.6)
+	b.position = p - Vector2(0, 40)
+	actors.add_child(b)
+	loot.append({id = id, n = b, vel = Vector2(0, -420), life = 0.0})
+
+func gain(id: String, quiet := false) -> void:
+	if id in player.owned: return
+	var p: Dictionary = Parts.ALL[id]
+	player.owned.append(id)
+	if not player.worn.has(p.slot): player.wear(id)
+	if quiet: return
+	hint = "%s. %s%s" % [p.name.to_upper(), p.does, "" if player.has(id) else (". Tap Body to wear" if pad.used else ". Press I to wear")]
+	hint_t = 4.5
+	sfx.play("squelch", 2); sfx.play("heal")
+	fx.dust(player.position - Vector2(0, 30), 26, Color("ffd98a"), 300)
+
+func _loot(dt: float) -> void:
+	for l in loot.duplicate():
+		l.life += dt
+		l.vel.y += 1300 * dt
+		var q: Vector2 = l.n.position + l.vel * dt
+		if l.vel.y > 0 and (level.solid(q + Vector2(0, 26)) or level.tile(int(q.x / T), int((q.y + 26) / T)) >= 2):
+			q.y = l.n.position.y; l.vel = Vector2.ZERO
+		l.n.position = q
+		l.n.rotation = sin(l.life * 2.5) * 0.18
+		if l.life > 0.5 and player.box().grow(24).has_point(q):
+			loot.erase(l); l.n.queue_free(); gain(l.id)
 
 # --- boss hazards ---------------------------------------------------------
 

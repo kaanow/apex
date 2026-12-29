@@ -8,6 +8,10 @@ func _ready() -> void:
 	game.set_physics_process(false)
 	await get_tree().process_frame
 	if "--reach" in args: reach()
+	elif "--parts" in args: parts()
+	elif "--looks" in args:
+		game.set_physics_process(true)
+		await looks()
 	elif "--boss" in args: await fight()
 	else:
 		game.set_physics_process(true)
@@ -50,6 +54,97 @@ func reach() -> void:
 			for k in seen: if Vector2(k.x * 24, k.y * 48).distance_to(p) < 80: return true
 			return false
 		print("REACH dash=%s spots=%d shrine=%s den2=%s arena=%s" % [dash, seen.size(), see.call(game.level.shrine), see.call(game.level.dens[1]), see.call(Level.at(125, 28))])
+
+var cur := {}
+func drive(n: int, inp: Callable) -> void:
+	for k in n:
+		cur = idle(); inp.call(k); game.step(S)
+
+func ok(n: String, good: bool, info = "") -> void:
+	print("PART %s %s %s" % ["ok  " if good else "FAIL", n, info])
+
+# A quiet copy of the world with one wolf-shaped target that never fights back.
+func fresh(ids: Array, kind := "", gap := 70.0, hp := 20) -> Enemy:
+	game.restart()
+	for e in game.enemies: e.queue_free()
+	game.enemies.clear()
+	game.boss = null
+	game.bot = func(): return cur
+	var pl: Player = game.player
+	pl.owned = []; pl.worn = {}; pl.art.graft = pl.worn
+	for id in ids: game.gain(id, true)
+	pl.position = Level.at(33, 28); pl.face = 1; pl.combo = 0; pl.hide_cd = 0; pl.atk_cd = 0
+	pl.vel = Vector2.ZERO; pl.floor_ = true
+	drive(5, func(_k): pass)
+	if kind == "": return null
+	var e := Enemy.new().setup(kind, pl.position + Vector2(gap, 0), game)
+	e.hp = hp
+	e.st = "stuffed"      # no such state, so it just stands there
+	game.actors.add_child(e); game.enemies.append(e)
+	return e
+
+func claws(n: int) -> void:
+	drive(n * 28, func(k): cur.atk_p = k % 28 == 0; game.player.inv = 1.0)
+
+func top(ids: Array, again := false) -> float:
+	fresh(ids)
+	var y0: float = game.player.position.y
+	var best := [0.0]
+	drive(90, func(k): cur.jump = true; cur.jump_p = k == 0 or (again and k == 22); best[0] = maxf(best[0], y0 - game.player.position.y))
+	return best[0]
+
+func dist(ids: Array) -> float:
+	fresh(ids)
+	var x0: float = game.player.position.x
+	drive(60, func(_k): cur.x = 1.0)
+	return game.player.position.x - x0
+
+func parts() -> void:
+	var pl: Player = game.player
+	ok("wolflegs", dist(["wolflegs"]) > dist([]) * 1.15, [dist([]), dist(["wolflegs"])])
+	ok("lionlegs", top(["lionlegs"]) > top([]) * 1.15, [top([]), top(["lionlegs"])])
+	ok("wings double jump", top(["wings"], true) > top([], true) * 1.3, [top([], true), top(["wings"], true)])
+	fresh(["wings"]); pl.position.y -= 330; pl.floor_ = false; pl.vel = Vector2.ZERO
+	drive(40, func(_k): cur.jump = true)
+	ok("wings glide", pl.vel.y > 0 and pl.vel.y <= 190, pl.vel.y)
+	var e := fresh([], "croc"); claws(1); var a := e.hp
+	e = fresh(["paws"], "croc"); claws(1); ok("paws", a == 19 and e.hp == 18, [a, e.hp])
+	e = fresh(["fangs"], "croc"); claws(1); drive(80, func(_k): pl.inv = 1.0); ok("fangs", e.hp == 18, e.hp)
+	e = fresh(["jaws"], "croc")
+	for n in 3:   # recoil pushes the two apart, so close the gap each time
+		pl.position.x = e.position.x - 70; claws(1)
+	ok("jaws", e.hp == 15, e.hp)
+	e = fresh(["tail"], "croc", -70.0); claws(1); a = e.hp
+	e = fresh([], "croc", -70.0); claws(1); ok("tail", a == 19 and e.hp == 20, [a, e.hp])
+	e = fresh(["talons"], "croc", 0.0); pl.position.y -= 70; pl.floor_ = false
+	drive(3, func(k): cur.y = 1.0; cur.atk_p = k == 0; pl.inv = 1.0)
+	ok("talons and bounce", e.hp == 17 and pl.vel.y < 0, [e.hp, pl.vel.y])
+	e = fresh(["mane"], "croc"); claws(1); ok("mane", pl.blood == 19, pl.blood)
+	fresh(["hide"]); game.hurt(Vector2.RIGHT); a = pl.hp; pl.inv = 0; game.hurt(Vector2.RIGHT)
+	ok("hide blocks one hit", a == 5 and pl.hp == 4, [a, pl.hp])
+	fresh(["fangs", "jaws"]); ok("one per slot", pl.has("fangs") and not pl.has("jaws") and pl.owned.size() == 2)
+	pl.wear("jaws"); ok("swap", pl.has("jaws") and not pl.has("fangs")); pl.wear("jaws"); ok("take off", pl.worn.is_empty())
+	fresh([]); game.luck = 1.0; game.drop_part("bear", pl.position); ok("bear drops", game.loot.size() == 1)
+	drive(90, func(_k): pass); ok("picked up and worn", pl.has("paws"))
+	game.mode = "play"; cur = idle(); cur.body = true; game.step(S); ok("body screen opens", game.mode == "body")
+	cur = idle(); cur.spot = game.body.boxes().paws.get_center(); game.step(S); ok("tap takes off", pl.worn.is_empty())
+	cur = idle(); cur.spot = game.body.shut().get_center(); game.step(S); ok("closes", game.mode == "play")
+	var none := 0
+	for n in 1000: if Parts.roll("wolf", [], 0) == "": none += 1
+	ok("wolf drops sometimes", none > 580 and none < 720, "%d of 1000 gave nothing" % none)
+
+func looks() -> void:
+	RenderingServer.render_loop_enabled = false
+	var sets := [["fangs", "talons", "wolflegs", "wings"], ["jaws", "paws", "lionlegs", "hide", "tail"], ["mane", "paws", "wolflegs", "wings", "tail"]]
+	for n in 3:
+		fresh(sets[n]); game.zoom = 2.6; game.zoom_to = 2.6; cur = idle(); cur.any = false
+		await game.wait(0.3); await snap("p%d" % n)
+		cur.jump = true; cur.jump_p = true; await game.wait(0.06); cur.jump_p = false; await game.wait(0.12); await snap("p%d_air" % n)
+	fresh(["fangs", "jaws", "talons", "paws", "wolflegs", "wings", "tail"]); game.mode = "body"; cur = idle()
+	await game.wait(0.2); await snap("menu")
+	get_tree().root.size = Vector2i(560, 1100); await game.wait(0.4); await snap("menu_tall")
+	get_tree().root.size = Vector2i(1280, 720); await game.wait(0.3)
+	fresh([]); game.luck = 1.0; game.drop_part("eagle", game.player.position + Vector2(130, 0)); await game.wait(0.8); await snap("loot")
 
 func key(p: Vector2) -> Vector2i:
 	return Vector2i(roundi(p.x / 24), roundi(p.y / 48))

@@ -8,13 +8,14 @@ var origin := Vector2.ZERO
 var knob := Vector2.ZERO
 var held := {}       # finger index -> button name
 var tapped := {}
+var spot := Vector2.INF   # where the last finger landed
 var btn := {}
 
 func layout(s: Vector2) -> void:
 	size = s
 	var tall := s.y > s.x
 	var o := Vector2(s.x - 128, s.y - (230 if tall else 128))
-	btn = {"jump": [o, 74.0], "claw": [o + Vector2(-150, 8), 66.0], "dash": [o + Vector2(-20, -152), 56.0], "heal": [o + Vector2(-158, -132), 48.0]}
+	btn = {"jump": [o, 74.0], "claw": [o + Vector2(-150, 8), 66.0], "dash": [o + Vector2(-20, -152), 56.0], "heal": [o + Vector2(-158, -132), 48.0], "body": [Vector2(s.x - 62, 62), 42.0]}
 	queue_redraw()
 
 func _input(e: InputEvent) -> void:
@@ -22,6 +23,8 @@ func _input(e: InputEvent) -> void:
 		if e.pressed:
 			if e.device != InputEvent.DEVICE_ID_EMULATION: used = true
 			tapped["any"] = true
+			spot = e.position
+			if game.mode == "body": return
 			for k in btn:
 				if e.position.distance_to(btn[k][0]) < btn[k][1] * 1.2:
 					held[e.index] = k; tapped[k] = true
@@ -44,6 +47,7 @@ func _input(e: InputEvent) -> void:
 			KEY_SPACE, KEY_K: tapped["jump"] = true
 			KEY_J, KEY_X: tapped["claw"] = true
 			KEY_L, KEY_SHIFT: tapped["dash"] = true
+			KEY_I, KEY_TAB: tapped["body"] = true
 	queue_redraw()
 
 func read() -> Dictionary:
@@ -59,18 +63,24 @@ func read() -> Dictionary:
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): y = 1
 	var r := {x = x, y = y, jump = "jump" in h or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_K),
 		jump_p = tapped.has("jump"), atk_p = tapped.has("claw"), dash_p = tapped.has("dash"),
-		heal = "heal" in h or Input.is_physical_key_pressed(KEY_H), any = tapped.has("any")}
+		heal = "heal" in h or Input.is_physical_key_pressed(KEY_H), any = tapped.has("any"), body = tapped.has("body"), spot = spot}
+	spot = Vector2.INF
 	tapped.clear()
 	return r
 
 func _draw() -> void:
-	if not used or game.mode == "title": return
+	if game.mode in ["title", "body"]: return
+	if game.player.owned.size() > 0:
+		var b: Vector2 = btn.body[0]
+		draw_circle(b, 42, Color(0, 0, 0, 0.45)); draw_arc(b, 42, 0, TAU, 40, Color("cfc9b4"), 2.5, true)
+		draw_string(game.f_body, b + Vector2(-40, 9), "Body", HORIZONTAL_ALIGNMENT_CENTER, 80, 26, Color.WHITE)
+	if not used: return
 	var f: Font = game.f_body
 	var p := origin if stick >= 0 else Vector2(150, btn.jump[0].y - 20)
 	draw_circle(p, 78, Color(1, 1, 1, 0.06)); draw_arc(p, 78, 0, TAU, 40, Color(1, 1, 1, 0.22), 2, true)
 	draw_circle(p + knob, 34, Color(1, 1, 1, 0.22))
 	for k in btn:
-		if k == "dash" and not game.player.can_dash: continue
+		if k == "body" or k == "dash" and not game.player.can_dash: continue
 		var on: bool = k in held.values()
 		var ready: bool = k != "heal" or (game.player.blood >= 33 and game.player.hp < 5)
 		var c: Color = {"jump": Color("8fc7d8"), "claw": Color("f1ede2"), "dash": Color("ffc34d"), "heal": Color("e0303c")}[k]
