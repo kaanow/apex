@@ -8,6 +8,8 @@ A gory side-scrolling action game in the style of Hollow Knight, where every cre
 ## GitHub
 The owner chose the `kaanow` account for this repo (usual default is voxelisKW). Do not ask again.
 
+No pull requests: the owner asked for changes to be pushed straight to `main` (2026-12-29). Run the relevant `tools/check.sh` tests before pushing, because nothing else checks them.
+
 ## Layout
 - `game.gd` world, camera, combat, finishers, loot, saving, menus, HUD, body screen. `mode` is title, play, pause, body, kill, dead or won.
 - `level.gd` four areas, one function each (`_cavern`, `_mire`, `_ridge`, `_throne`), carved from a 142 x 40 tile grid. Also the only physics: `slide()` moves a box against tiles. No Godot physics bodies.
