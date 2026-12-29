@@ -1,0 +1,272 @@
+class_name Beast extends Node2D
+# Side-on animals drawn in code. Origin is the ground under the middle, facing +x.
+const INK := Color("07090e")
+const BLOOD := Color("b00d17")
+const MEAT := Color("7d0f16")
+const BONE := Color("e6dfc8")
+# L body length, H hip height, ch/wa chest and waist thickness, hs head size, lw leg width
+const SPEC := {
+	"tiger": {L = 58, H = 30, ch = 15, wa = 11, hs = 13, lw = 9, head = "cat", c = "ece8de", d = "b9b6b4", eye = "6fe0ff", tail = 50, tw = 5},
+	"wolf": {L = 54, H = 32, ch = 14, wa = 9, hs = 11, lw = 7, head = "dog", c = "6a7486", d = "444c5c", eye = "ffd23c", tail = 34, tw = 9},
+	"lion": {L = 78, H = 42, ch = 21, wa = 15, hs = 17, lw = 12, head = "cat", c = "b98a4c", d = "7c5629", eye = "ffb02e", tail = 58, tw = 5},
+	"croc": {L = 96, H = 17, ch = 15, wa = 15, hs = 15, lw = 10, head = "croc", c = "64805a", d = "3d5239", eye = "e9ff4a", tail = 96, tw = 21},
+	"bear": {L = 128, H = 66, ch = 43, wa = 37, hs = 30, lw = 25, head = "bear", c = "7d5638", d = "523622", eye = "ff5a3c", tail = 8, tw = 10},
+	"eagle": {L = 34, H = 20, ch = 11, wa = 8, hs = 10, lw = 5, head = "bird", c = "6d5340", d = "46342a", eye = "ffd23c", tail = 24, tw = 13},
+}
+var kind := "tiger"
+var s: Dictionary
+var ph := 0.0       # gait phase
+var run := 0.0      # 0 standing, 1 full run
+var air := false
+var vy := 0.0
+var swipe := 0.0    # 1 at the start of a claw swipe, falling to 0
+var aim := Vector2.RIGHT
+var jaw := 0.0
+var crouch := 0.0
+var head_rot := 0.0
+var flash := 0.0
+var gore := 0.0     # how blood-soaked it is
+var only := ""      # for torn-off pieces: head, front, rear, leg, tail, wing
+var headless := false
+var t := randf() * 9.0
+
+func setup(k: String) -> Beast:
+	kind = k
+	s = SPEC[k]
+	return self
+
+func _process(dt: float) -> void:
+	t += dt
+	flash = maxf(0, flash - dt * 6)
+	queue_redraw()
+
+func col(k: String) -> Color:
+	return Color(s[k]).lerp(Color.WHITE, clampf(flash, 0, 1) * 0.85)
+
+func smooth(p: PackedVector2Array) -> PackedVector2Array:
+	var o := PackedVector2Array()
+	var n := p.size()
+	for i in n:
+		for j in 4:
+			o.append(p[i].cubic_interpolate(p[(i + 1) % n], p[(i - 1 + n) % n], p[(i + 2) % n], j / 4.0))
+	return o
+
+func shape(p: PackedVector2Array, c: Color, soft := true) -> void:
+	if soft: p = smooth(p)
+	if Geometry2D.triangulate_polygon(p).is_empty(): return
+	draw_colored_polygon(p, c)
+	p.append(p[0])
+	draw_polyline(p, INK, 3.0, true)
+
+func limb(a: Vector2, b: Vector2, w1: float, w2: float, c: Color) -> void:
+	var n := (b - a).normalized().orthogonal()
+	for e in [2.0, 0.0]:
+		var k: Color = INK if e > 0 else c
+		draw_circle(a, w1 / 2 + e, k, true, -1, true)
+		draw_circle(b, w2 / 2 + e, k, true, -1, true)
+		draw_colored_polygon(PackedVector2Array([a + n * (w1 / 2 + e), b + n * (w2 / 2 + e), b - n * (w2 / 2 + e), a - n * (w1 / 2 + e)]), k)
+
+func leg(hip: Vector2, foot: Vector2, bend: float, c: Color, paw := true) -> void:
+	var l: float = s.H * 0.62
+	var d := foot - hip
+	var m := minf(d.length(), l * 2 - 0.5)
+	foot = hip + d.normalized() * m
+	var knee := (hip + foot) / 2 + d.normalized().orthogonal() * bend * sqrt(maxf(0, l * l - m * m / 4))
+	limb(hip, knee, s.lw * 1.35, s.lw, c)
+	limb(knee, foot, s.lw, s.lw * 0.75, c)
+	if paw:
+		limb(foot + Vector2(0, -s.lw * 0.3), foot + Vector2(s.lw * 0.55, -s.lw * 0.25), s.lw * 0.8, s.lw * 0.65, c)
+		if gore > 0.25: draw_circle(foot + Vector2(s.lw * 0.4, -s.lw * 0.3), s.lw * 0.42, BLOOD)
+		for i in 3: draw_line(foot + Vector2(s.lw * (0.5 + i * 0.2), -2), foot + Vector2(s.lw * (0.75 + i * 0.2), 1), BONE, 1.5)
+
+func foot_at(x: float, off: float, front: bool) -> Vector2:
+	if air:
+		var k := clampf(vy / 700.0, -1, 1)
+		return Vector2(x + (18.0 if front else -20.0) * s.H / 30.0 * (1.0 if front else 1.0 - k * 0.5), -s.H * (0.25 + (0.25 if front else 0.05) * -k) - off * 2)
+	var a := ph + off
+	return Vector2(x + cos(a) * s.H * 0.75 * run, -maxf(0, sin(a)) * s.H * 0.45 * run)
+
+func body_pts(part: String) -> PackedVector2Array:
+	var L: float = s.L / 2.0
+	var y: float = -s.H - s.wa * 0.35 + crouch * s.H * 0.4
+	var bob := sin(ph * 2) * 2.0 * run + sin(t * 2.4) * 0.8
+	y += bob
+	var c: float = s.ch
+	var w: float = s.wa
+	var hump := c * 0.45 if s.head == "bear" else 0.0
+	if part == "front":
+		return PackedVector2Array([Vector2(0, y - w * 0.8), Vector2(L * 0.6, y - c - hump), Vector2(L + c * 0.5, y - c * 0.7), Vector2(L + c * 0.6, y + c * 0.2), Vector2(L * 0.6, y + c), Vector2(0, y + w * 0.8), Vector2(5, y + 3), Vector2(-5, y)])
+	if part == "rear":
+		return PackedVector2Array([Vector2(0, y - w * 0.8), Vector2(6, y - 2), Vector2(-3, y + 3), Vector2(0, y + w * 0.8), Vector2(-L * 0.7, y + w), Vector2(-L - w * 0.7, y + w * 0.2), Vector2(-L - w * 0.4, y - w * 0.8), Vector2(-L * 0.6, y - w * 1.1)])
+	return PackedVector2Array([Vector2(-L - w * 0.7, y), Vector2(-L * 0.75, y - w * 1.1), Vector2(0, y - w * 0.85), Vector2(L * 0.6, y - c - hump), Vector2(L + c * 0.5, y - c * 0.7), Vector2(L + c * 0.6, y + c * 0.2), Vector2(L * 0.6, y + c), Vector2(0, y + w * 0.7), Vector2(-L * 0.7, y + w)])
+
+func neck() -> Vector2:
+	return Vector2(s.L / 2.0 + s.ch * 0.55, -s.H - s.wa * 0.35 - s.ch * 0.5 + crouch * s.H * 0.5 + sin(ph * 2) * 2.0 * run)
+
+func _draw() -> void:
+	if kind == "eagle":
+		_bird()
+		return
+	var c := col("c")
+	var d := col("d")
+	var L: float = s.L / 2.0
+	var hy: float = -s.H + crouch * s.H * 0.4
+	match only:
+		"head":
+			_head(Transform2D(0, Vector2.ZERO)); _stump(Vector2(-s.hs * 0.7, 2), s.hs * 0.55)
+			for i in 4: draw_circle(Vector2(-s.hs * (0.9 + i * 0.32), 2 + i * i), s.hs * 0.2, BONE)
+			return
+		"leg":
+			leg(Vector2(0, -s.H * 0.5), Vector2(4, s.H * 0.4), 0.8, c); _stump(Vector2(0, -s.H * 0.5), s.lw * 0.8)
+			return
+		"tail":
+			_tail(Vector2.ZERO, c); _stump(Vector2.ZERO, s.tw * 0.5)
+			return
+		"front", "rear":
+			var f := only == "front"
+			draw_set_transform(Vector2(-L * 0.5 if f else L * 0.5, s.H * 0.7))
+			shape(body_pts(only), c)
+			_marks(only)
+			leg(Vector2(L if f else -L, hy), Vector2((L if f else -L) + 14, -s.H * 0.2), 0.8 if f else -0.8, c)
+			draw_circle(Vector2(0, -s.H - s.wa * 0.3), s.wa * 0.75, MEAT)
+			for i in 3: draw_arc(Vector2(3 if f else -3, -s.H - s.wa * 0.3), s.wa * (0.25 + i * 0.2), -1.2, 1.4, 8, BONE, 2.0, true)
+			var gut := PackedVector2Array()
+			for i in 14: gut.append(Vector2((-1 if f else 1) * i * 3.2, -s.H * 0.7 + sin(i * 1.3) * 6 + i * 1.5))
+			draw_polyline(gut, Color("5e0c14"), 8.0, true); draw_polyline(gut, Color("d97a80"), 5.0, true)
+			draw_set_transform(Vector2.ZERO)
+			return
+	# far legs, tail, body, near legs, head
+	leg(Vector2(-L + 4, hy), foot_at(-L + 4, PI, false), -0.9, d)
+	leg(Vector2(L - 4, hy), foot_at(L - 4, 0.6, true), 0.8, d)
+	_tail(Vector2(-L - s.wa * 0.5, body_pts("")[0].y - 3), c)
+	shape(body_pts(""), c)
+	_marks("")
+	leg(Vector2(-L, hy), foot_at(-L, 0, false), -0.9, c)
+	var ff := foot_at(L, PI + 0.6, true)
+	if swipe > 0:
+		var a := aim.angle() + lerpf(1.1, -1.3, swipe)
+		ff = Vector2(L, hy) + Vector2.from_angle(a) * s.H * 1.2
+	leg(Vector2(L, hy), ff, 0.8, c)
+	if headless: _stump(neck(), s.hs * 0.7)
+	else: _head(Transform2D(head_rot, neck()))
+
+func _stump(p: Vector2, r: float) -> void:
+	draw_circle(p, r + 2, INK); draw_circle(p, r, MEAT); draw_circle(p, r * 0.7, BLOOD); draw_circle(p, r * 0.35, BONE)
+
+func _tail(p: Vector2, c: Color) -> void:
+	var n := 9
+	var up := PackedVector2Array()
+	var dn := PackedVector2Array()
+	var q := p
+	var a := PI - (0.5 if s.head == "cat" else -0.25)
+	if s.head == "croc": a = PI - 0.12
+	for i in n:
+		var k := float(i) / (n - 1)
+		var w: float = s.tw * (1 - k * 0.8) if s.head != "dog" else s.tw * (0.5 + sin(k * PI) * 0.7) * (1.05 - k)
+		var nn := Vector2.from_angle(a).orthogonal()
+		up.append(q + nn * w * 0.55); dn.append(q - nn * w * 0.55)
+		a += sin(t * 3.0 + i * 0.7) * 0.09 + (0.13 if s.head == "cat" else 0.0) - clampf(vy, -400, 400) * 0.0002
+		q += Vector2.from_angle(a) * s.tail / (n - 1)
+	dn.reverse(); up.append_array(dn)
+	if s.tail > 0: shape(up, c, false)
+	if kind == "lion": draw_circle(q, 7, Color("3d2412"))
+	if kind == "tiger":
+		for i in 3: draw_line(up[2 + i * 2], up[up.size() - 3 - i * 2], INK, 3.0, true)
+
+func _marks(part: String) -> void:
+	var b := body_pts("")
+	var L: float = s.L / 2.0
+	var y0 := b[2].y
+	if kind == "tiger":
+		for i in 7:
+			var x := lerpf(-L * 0.95, L * 0.95, i / 6.0)
+			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
+			var top: float = y0 - 1 - (4.0 if x > L * 0.3 else 0.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(x - 3, top), Vector2(x + 3, top), Vector2(x + 2 + sin(i) * 3, top + s.wa * 1.15)]), Color("26242c"))
+	elif s.head == "croc":
+		for i in 9:
+			var x := lerpf(-L, L * 0.9, i / 8.0)
+			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
+			draw_colored_polygon(PackedVector2Array([Vector2(x - 6, y0 + 1), Vector2(x + 6, y0 + 1), Vector2(x - 1, y0 - 8)]), col("d"))
+	else:
+		for i in 6:
+			var x := lerpf(-L * 0.8, L * 0.8, i / 5.0)
+			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
+			draw_line(Vector2(x, y0 + s.wa * 0.5), Vector2(x - s.wa * 0.4, y0 + s.wa * 0.9), col("d"), 2.5, true)
+	if gore > 0.5 and part == "":
+		draw_circle(Vector2(L * 0.8, y0 + s.ch * 0.9), s.ch * 0.45 * gore, BLOOD)
+		draw_circle(Vector2(L * 0.45, y0 + s.ch), s.ch * 0.3 * gore, BLOOD)
+
+func _head(m: Transform2D) -> void:
+	var r: float = s.hs
+	var c := col("c")
+	var d := col("d")
+	var base := draw_t
+	draw_set_transform_matrix(base * m)
+	if kind == "lion":
+		var mane := PackedVector2Array()
+		for i in 16: mane.append(Vector2.from_angle(i * TAU / 16) * r * (1.9 if i % 2 else 1.5) + Vector2(-r * 0.4, r * 0.25))
+		shape(mane, Color("4a2b14").lerp(Color.WHITE, flash * 0.8), false)
+	var long: float = {"cat": 1.25, "dog": 1.9, "croc": 3.1, "bear": 1.6}[s.head]
+	var th: float = {"cat": 0.62, "dog": 0.42, "croc": 0.36, "bear": 0.55}[s.head]
+	# lower jaw
+	draw_set_transform_matrix(base * m * Transform2D(jaw * 0.75, Vector2(r * 0.2, r * 0.35)))
+	shape(PackedVector2Array([Vector2(-r * 0.3, 0), Vector2(r * (long - 0.35), r * 0.02), Vector2(r * (long - 0.3), r * 0.3), Vector2(0, r * 0.45)]), d, false)
+	if jaw > 0.1:
+		draw_line(Vector2(0, 0), Vector2(r * (long - 0.5), 0), Color("a3242c"), 3.0)
+		for i in (7 if s.head == "croc" else 2):
+			var x: float = r * (long - 0.45) - i * r * (0.38 if s.head == "croc" else 0.4)
+			draw_colored_polygon(PackedVector2Array([Vector2(x - 2, 0), Vector2(x + 2, 0), Vector2(x, -r * 0.3)]), BONE)
+	draw_set_transform_matrix(base * m)
+	# ears
+	if s.head != "croc":
+		var e := r * (0.75 if s.head == "dog" else 0.5)
+		var ex := -r * 0.45
+		if s.head == "dog": shape(PackedVector2Array([Vector2(ex - e * 0.5, -r * 0.6), Vector2(ex - e * 0.3, -r - e * 0.9), Vector2(ex + e * 0.5, -r * 0.8)]), d, false)
+		else: draw_circle(Vector2(ex, -r * 0.95), e * 0.8 + 2, INK); draw_circle(Vector2(ex, -r * 0.95), e * 0.8, d)
+	# skull and muzzle
+	shape(PackedVector2Array([Vector2(-r, 0), Vector2(-r * 0.6, -r * 0.85), Vector2(r * 0.25, -r * (0.95 if s.head != "croc" else 0.7)), Vector2(r * 0.8, -r * th * 0.75), Vector2(r * long, -r * th * 0.6), Vector2(r * (long + 0.12), r * 0.1), Vector2(r * long * 0.9, r * 0.38), Vector2(r * 0.2, r * 0.5), Vector2(-r * 0.6, r * 0.75)]), c)
+	draw_circle(Vector2(r * (long + 0.02), -r * th * 0.4), r * 0.17, INK)
+	for i in (7 if s.head == "croc" else 2):
+		var x: float = r * (long - 0.15) - i * r * (0.38 if s.head == "croc" else 0.42)
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 2.4, r * 0.3), Vector2(x + 2.4, r * 0.3), Vector2(x, r * (0.72 if s.head == "cat" else 0.6))]), BONE)
+	if kind == "tiger":
+		for i in 3: draw_line(Vector2(-r * (0.1 + i * 0.28), -r * 0.8), Vector2(-r * (0.05 + i * 0.22), -r * 0.35), INK, 2.5, true)
+		draw_line(Vector2(-r * 0.3, r * 0.3), Vector2(r * 0.1, r * 0.1), INK, 2.0, true)
+	var eye := Vector2(r * 0.4, -r * 0.32)
+	draw_circle(eye, r * 0.36, Color(Color(s.eye), 0.25))
+	draw_circle(eye, r * 0.17, Color(s.eye))
+	draw_line(eye + Vector2(-r * 0.3, -r * 0.3), eye + Vector2(r * 0.3, -r * 0.12), INK, 2.5, true)
+	if gore > 0.1:
+		draw_circle(Vector2(r * long * 0.85, r * 0.2), r * 0.38 * minf(1, gore + 0.3), BLOOD)
+		draw_line(Vector2(r * long * 0.8, r * 0.4), Vector2(r * long * 0.8, r * (0.6 + gore * 0.6)), BLOOD, 2.5, true)
+	draw_set_transform_matrix(base)
+
+var draw_t := Transform2D.IDENTITY
+
+func _bird() -> void:
+	var c := col("c")
+	var d := col("d")
+	if only == "wing":
+		_wing(Vector2.ZERO, 0.5, c); _stump(Vector2.ZERO, 5); return
+	if only == "head":
+		_bird_head(Vector2.ZERO); _stump(Vector2(-7, 2), 6); return
+	var y: float = -s.H - 4.0
+	var f := sin(t * (9.0 if not air else 2.0)) * (1.0 if not air else 0.15)
+	if only == "": _wing(Vector2(2, y - 4), f * 0.9 + 0.2, d)
+	shape(PackedVector2Array([Vector2(-15, y), Vector2(-42, y - 5), Vector2(-44, y + 9), Vector2(-15, y + 7)]), d, false)
+	shape(PackedVector2Array([Vector2(-20, y), Vector2(0, y - 11), Vector2(19, y - 7), Vector2(20, y + 4), Vector2(0, y + 11)]), c)
+	for i in 2: limb(Vector2(-2 + i * 7, y + 9), Vector2(2 + i * 9, y + 20), 4, 3, Color("d8a531"))
+	if headless: _stump(Vector2(19, y - 6), 7)
+	else: _bird_head(Vector2(23, y - 9))
+	if only == "": _wing(Vector2(-2, y - 4), f, c)
+
+func _bird_head(p: Vector2) -> void:
+	draw_circle(p, 12, INK); draw_circle(p, 10, Color("ece6da").lerp(Color.WHITE, flash))
+	shape(PackedVector2Array([p + Vector2(7, -5), p + Vector2(20, -2), p + Vector2(20, 8), p + Vector2(8, 4)]), Color("e0a52b"), false)
+	draw_circle(p + Vector2(3, -2), 2.5, INK)
+	draw_line(p + Vector2(-2, -6), p + Vector2(8, -4), INK, 2.5, true)
+
+func _wing(p: Vector2, f: float, c: Color) -> void:
+	var tip := p + Vector2(-22, -58 * f - 6)
+	shape(PackedVector2Array([p + Vector2(10, 0), p + Vector2(6, -34 * f - 6), tip, tip + Vector2(-14, 12), p + Vector2(-28, -18 * f + 10), p + Vector2(-16, 9)]), c, false)

@@ -1,0 +1,120 @@
+class_name Player extends Node2D
+const RUN := 310.0
+const JUMP := -770.0
+const GRAV := 2050.0
+var game
+var vel := Vector2.ZERO
+var hw := 17.0
+var hh := 38.0
+var floor_ := false
+var wall := 0
+var drop := false
+var face := 1.0
+var hp := 5
+var blood := 0.0          # 0..100, a heal costs 33
+var can_dash := false
+var coyote := 0.0
+var buf := 0.0
+var dash_t := 0.0
+var dash_cd := 0.0
+var dash_ok := true
+var atk_cd := 0.0
+var lock := 0.0
+var inv := 0.0
+var heal_t := 0.0
+var safe := Vector2.ZERO
+var struck: Array = []
+var art: Beast
+
+func _init() -> void:
+	art = Beast.new().setup("tiger")
+	add_child(art)
+
+func box() -> Rect2:
+	return Rect2(position.x - hw, position.y - hh, hw * 2, hh)
+
+# i: x, y (-1 up, 1 down), jump, jump_p, atk_p, dash_p, heal
+func step(dt: float, i: Dictionary) -> void:
+	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv"]: set(k, maxf(0, get(k) - dt))
+	if i.jump_p: buf = 0.12
+	if floor_:
+		coyote = 0.09
+		dash_ok = true
+		if game.level.solid(position + Vector2(-hw, 5)) and game.level.solid(position + Vector2(hw, 5)): safe = position
+	var healing: bool = i.heal and floor_ and blood >= 33 and hp < 5 and dash_t <= 0
+	if healing:
+		heal_t += dt
+		if heal_t > 0.75:
+			heal_t = 0; blood -= 33; hp += 1
+			game.sfx.play("heal"); game.fx.dust(position - Vector2(0, 20), 14, Color("ff5964"), 220)
+	else: heal_t = 0
+	if i.x != 0 and lock <= 0 and dash_t <= 0: face = signf(i.x)
+	if i.dash_p and can_dash and dash_cd <= 0 and dash_ok:
+		dash_t = 0.21; dash_cd = 0.48; dash_ok = floor_
+		if wall != 0 and not floor_: face = -wall
+		struck.clear()
+		game.sfx.play("dash"); game.fx.dust(position - Vector2(0, 16), 9)
+	if dash_t > 0:
+		dash_t -= dt
+		vel = Vector2(face * 900, 0)
+		game.pounce_hits(self)
+		if dash_t <= 0: vel.x = face * RUN
+	else:
+		var want: float = 0.0 if healing else i.x * RUN
+		if lock <= 0: vel.x = move_toward(vel.x, want, (3600 if floor_ else 2600) * dt)
+		vel.y = minf(vel.y + GRAV * dt, 950)
+		if not i.jump and vel.y < -260: vel.y = move_toward(vel.y, -260, 5200 * dt)
+		var hold: bool = wall != 0 and not floor_ and i.x == wall
+		if hold and vel.y > 130: vel.y = 130; dash_ok = true
+		if buf > 0 and not healing:
+			if i.y > 0 and floor_ and game.level.tile(int(position.x / 48), int((position.y + 4) / 48)) == 2:
+				position.y += 3; buf = 0; drop = true
+			elif coyote > 0:
+				vel.y = JUMP; buf = 0; coyote = 0; game.sfx.play("jump"); game.fx.dust(position, 5)
+			elif wall_side() != 0:
+				var w := wall_side()
+				vel = Vector2(-w * 350, JUMP * 0.95); face = -w; lock = 0.13; buf = 0; dash_ok = true
+				game.sfx.play("jump"); game.fx.dust(position + Vector2(w * hw, -18), 6)
+	if i.atk_p and atk_cd <= 0 and dash_t <= 0 and not healing: attack(i.y)
+	var was := vel.y
+	game.level.slide(self, dt)
+	drop = drop and not floor_ and vel.y < 200
+	if floor_ and was > 600: game.fx.dust(position, 7)
+	pose(dt, i, healing)
+
+func wall_side() -> int:
+	for s in [1, -1]:
+		if game.level.solid(position + Vector2(s * (hw + 5), -8)) and game.level.solid(position + Vector2(s * (hw + 5), -30)): return s
+	return 0
+
+func attack(y: float) -> void:
+	atk_cd = 0.3
+	var d := Vector2(face, 0)
+	if y < 0: d = Vector2.UP
+	elif y > 0 and not floor_: d = Vector2.DOWN
+	art.swipe = 1.0
+	art.aim = Vector2(1, 0) if d.x != 0 else d
+	art.head_rot = 0.0 if d.x != 0 else d.y * 0.5
+	var c := position + Vector2(0, -24)
+	game.fx.arc(c + d * 14, d.angle(), 74)
+	game.sfx.play("swipe")
+	var r := Rect2(c + d * 48 - Vector2(48, 34), Vector2(96, 68)) if d.x != 0 else Rect2(c + d * 48 - Vector2(40, 46), Vector2(80, 92))
+	var got: bool = game.claw(r, d)
+	if d == Vector2.DOWN and (got or game.level.spiked(position + Vector2(0, 40)) or game.level.spiked(position + Vector2(0, 64))):
+		vel.y = -640; dash_ok = true; coyote = 0
+	elif got and d.x != 0:
+		vel.x = -d.x * 190; lock = 0.07
+
+func pose(dt: float, i: Dictionary, healing: bool) -> void:
+	art.scale = Vector2(face, 1)
+	art.air = not floor_
+	art.vy = vel.y
+	art.run = move_toward(art.run, clampf(absf(vel.x) / RUN, 0, 1), dt * 8)
+	art.ph += absf(vel.x) * dt * 0.052
+	art.swipe = maxf(0, art.swipe - dt * 6)
+	art.jaw = move_toward(art.jaw, 0.9 if art.swipe > 0 or dash_t > 0 else 0.0, dt * 9)
+	art.crouch = move_toward(art.crouch, 1.0 if healing else 0.0, dt * 7)
+	if art.swipe <= 0: art.head_rot = move_toward(art.head_rot, 0, dt * 6)
+	art.rotation = lerp_angle(art.rotation, face * clampf(vel.y / 1800.0, -0.4, 0.4) if not floor_ and dash_t <= 0 else 0.0, minf(1, dt * 12))
+	visible = inv <= 0 or fmod(inv, 0.14) < 0.09
+	if wall != 0 and not floor_ and i.x == wall: art.rotation = -face * 1.05
