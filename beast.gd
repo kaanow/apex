@@ -121,6 +121,9 @@ func _draw() -> void:
 	var L: float = s.L / 2.0
 	var hy: float = -s.H + crouch * s.H * 0.4
 	match only:
+		"face":   # a clean head, for the icon
+			_head(Transform2D(0, Vector2.ZERO))
+			return
 		"head":
 			_head(Transform2D(0, Vector2.ZERO)); _stump(Vector2(-s.hs * 0.7, 2), s.hs * 0.55)
 			for i in 4: draw_circle(Vector2(-s.hs * (0.9 + i * 0.32), 2 + i * i), s.hs * 0.2, BONE)
