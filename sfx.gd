@@ -3,11 +3,16 @@ class_name Sfx extends Node
 var bank := {}
 var pool: Array[AudioStreamPlayer] = []
 var i := 0
+var on := true
+var bed: AudioStreamPlayer
+var beds := {}
+var bed_now := ""
 
 func _ready() -> void:
 	for n in 10:
 		var p := AudioStreamPlayer.new()
 		add_child(p); pool.append(p)
+	bed = AudioStreamPlayer.new(); add_child(bed)
 	bank.swipe = make(0.13, func(t, u): return (randf() * 2 - 1) * sin(u * PI) * 0.35)
 	bank.hit = make(0.16, func(t, u): return (sin(t * TAU * (150 - u * 90)) * 0.8 + (randf() - 0.5) * 0.7) * (1 - u) * (1 - u))
 	bank.squelch = make(0.42, func(t, u): return (randf() - 0.5) * (0.5 + 0.5 * sin(t * 90 + sin(t * 31) * 5)) * (1 - u) * 1.3 + sin(t * TAU * 70) * 0.3 * (1 - u))
@@ -33,7 +38,34 @@ func make(secs: float, f: Callable) -> AudioStreamWAV:
 	w.data = b
 	return w
 
+# Background: a low drone per area, and a heartbeat for guardians. Built the first time each is needed.
+func music(n: String) -> void:
+	if n == bed_now: return
+	bed_now = n
+	if not beds.has(n):
+		if n == "hunt":   # 1.6 s, two heartbeats over a snarl
+			beds[n] = make(1.6, func(t, _u):
+				var h := 0.0
+				for b in [0.0, 0.28, 0.8, 1.08]:
+					var q: float = t - b
+					if q >= 0 and q < 0.25: h += sin(q * TAU * (72 - q * 120)) * (1 - q * 4) * 0.9
+				return h + sin(t * TAU * 45) * 0.12 * (0.6 + 0.4 * sin(t * TAU * 5)))
+		else:   # whole cycles in 6 s, so the loop has no click
+			var f: float = {"0": 55.0, "1": 49.0, "2": 73.5, "3": 41.0}[n]
+			beds[n] = make(6.0, func(t, _u): return (sin(t * TAU * f) * 0.3 + sin(t * TAU * f * 1.5) * 0.17 * (0.5 + 0.5 * sin(t * TAU / 6)) + sin(t * TAU * f * 2 + sin(t * TAU / 3) * 2) * 0.1 + sin(t * TAU * f * 4) * 0.05 * (0.5 - 0.5 * cos(t * TAU / 3))) * 0.8)
+		beds[n].loop_mode = AudioStreamWAV.LOOP_FORWARD
+		beds[n].loop_end = beds[n].data.size() / 2
+	bed.stream = beds[n]
+	bed.volume_db = -9
+	if on: bed.play()
+
+func switch(v: bool) -> void:
+	on = v
+	if on and bed.stream: bed.play()
+	else: bed.stop()
+
 func play(n: String, vol := 0.0, pitch := 1.0) -> void:
+	if not on: return
 	i = (i + 1) % pool.size()
 	pool[i].stream = bank[n]
 	pool[i].volume_db = vol - 4

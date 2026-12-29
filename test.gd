@@ -1,5 +1,5 @@
 extends Node
-# Not shipped. --reach checks the map with the real movement code; --boss fights the bear; --shots takes pictures.
+# Not shipped. See tools/check.sh: reach1-4 explores an area, boss3 and boss4 fight its guardian, parts, saving, shots1-4 and looks.
 var game
 var args: Array
 const S := 1.0 / 60.0
@@ -7,53 +7,110 @@ const S := 1.0 / 60.0
 func _ready() -> void:
 	game.set_physics_process(false)
 	await get_tree().process_frame
-	if "--reach" in args: reach()
+	var what: String = args[0].trim_prefix("--")
+	var area := int(what.right(1)) - 1
+	if what.begins_with("reach"): reach(area)
+	elif what == "saving": saving()
 	elif "--parts" in args: parts()
 	elif "--looks" in args:
 		game.set_physics_process(true)
 		await looks()
-	elif "--boss" in args: await fight()
+	elif what.begins_with("boss"): await fight(area)
 	else:
 		game.set_physics_process(true)
-		await shots()
+		await shots(area)
 	get_tree().quit()
 
 func idle() -> Dictionary:
 	return {x = 0.0, y = 0.0, jump = false, jump_p = false, atk_p = false, dash_p = false, heal = false, any = false}
 
-func reach() -> void:
-	for e in game.enemies: e.queue_free()
-	game.enemies.clear()
-	for dash in [false, true]:
+# Floods one area using real jumps, wall jumps, pounces and swimming from every spot it can stand on.
+func reach(area: int) -> void:
+	var lv: Level = game.level
+	var good := true
+	for dash in ([false, true] if area == 0 else [true]):
+		game.travel(area)
+		for e in game.enemies: e.queue_free()
+		game.enemies.clear()
 		var pl: Player = game.player
 		pl.can_dash = dash
 		var seen := {}
-		var todo: Array = [game.level.dens[0]]
+		var todo: Array = [lv.dens[0]]
 		seen[key(todo[0])] = true
 		while todo.size() > 0:
 			var from: Vector2 = todo.pop_back()
 			for dir in [-1.0, 1.0]:
-				for plan in [[0, -1], [1, -1], [8, -1], [30, -1], [30, 14], [30, 24], [30, 34], [31, -1]]:
+				# [frames jump is held, frame of the pounce, special]
+				for plan in [[0, -1, ""], [1, -1, ""], [8, -1, ""], [30, -1, ""], [30, 14, ""], [30, 24, ""], [30, 34, ""], [99, -1, "wall"], [0, -1, "dive"], [0, -1, "stroke"], [0, -1, "up"]]:
 					if plan[1] >= 0 and not dash: continue
-					pl.position = from; pl.vel = Vector2.ZERO; pl.floor_ = true; pl.dash_t = 0; pl.dash_cd = 0; pl.dash_ok = true; pl.lock = 0; pl.buf = 0; pl.drop = false; pl.wall = 0; pl.coyote = 0; pl.atk_cd = 0; pl.inv = 0
-					var x: float = dir
+					var special: String = plan[2]
+					pl.position = from; pl.vel = Vector2.ZERO
+					if special in ["dive", "stroke", "up"] and not lv.wet(from - Vector2(0, 20)): continue
+					pl.floor_ = true; pl.dash_t = 0; pl.dash_cd = 0; pl.dash_ok = true; pl.lock = 0; pl.buf = 0; pl.drop = false; pl.wall = 0; pl.coyote = 0; pl.atk_cd = 0; pl.inv = 0
+					var x: float = dir if special != "up" else 0.0
 					for f in 100:
 						var i := idle()
 						i.x = x
-						i.jump = f < plan[0] or plan[0] == 31
-						i.jump_p = f == 0 and plan[0] > 0
+						i.y = 1.0 if special == "dive" else 0.0
+						i.jump = f < plan[0]
+						i.jump_p = (f == 0 and plan[0] > 0) or (special in ["stroke", "up"] and f % 16 == 0)
 						i.dash_p = f == plan[1]
-						if plan[0] == 31 and f > 4 and pl.wall != 0 and not pl.floor_ and f % 12 == 0: i.jump_p = true; x = -pl.wall
+						if special == "wall" and f > 4 and pl.wall != 0 and not pl.floor_ and f % 12 == 0: i.jump_p = true; x = -pl.wall
 						pl.step(S, i)
-						if game.level.spiked(pl.position): break
-						if pl.floor_ and f > 5:
+						if lv.spiked(pl.position): break
+						if (pl.floor_ and f > 5) or (pl.wet and f % 12 == 11):
 							var k := key(pl.position)
 							if not seen.has(k): seen[k] = true; todo.append(pl.position)
-							if plan[0] > 0: break
-		var see := func(p: Vector2) -> bool:
-			for k in seen: if Vector2(k.x * 24, k.y * 48).distance_to(p) < 80: return true
-			return false
-		print("REACH dash=%s spots=%d shrine=%s den2=%s arena=%s" % [dash, seen.size(), see.call(game.level.shrine), see.call(game.level.dens[1]), see.call(Level.at(125, 28))])
+							if plan[0] > 0 and pl.floor_: break
+		var miss: Array = []
+		var want := {"exit": Vector2(lv.exit_.get_center().x, lv.exit_.end.y) if lv.exit_.has_area() else lv.arena.get_center() + Vector2(0, lv.arena.size.y / 2)}
+		for k in lv.dens.size(): want["den%d" % k] = lv.dens[k]
+		for k in lv.hearts.size(): want["heart%d" % k] = lv.hearts[k]
+		for k in lv.spawns.size(): if lv.spawns[k][0] != "eagle": want["%s%d" % [lv.spawns[k][0], k]] = Level.at(lv.spawns[k][1], lv.spawns[k][2])
+		if lv.shrine != null: want["shrine"] = lv.shrine
+		for n in want:
+			var hit := false
+			for k in seen: if Vector2(k.x * 24, k.y * 48).distance_to(want[n]) < 90: hit = true; break
+			if not hit: miss.append(n)
+		print("REACH area %d pounce=%s spots=%d cannot reach: %s" % [area + 1, dash, seen.size(), miss])
+		for n in seen:   # the floor under every enemy and den must be solid ground
+			pass
+	for k in lv.dens: if not lv.solid(k + Vector2(0, 5)): print("REACH FAIL den in the air ", k)
+	for e in lv.spawns: if e[0] not in ["eagle", "shark"] and (not lv.solid(Level.at(e[1], e[2]) + Vector2(0, 5)) or lv.solid(Level.at(e[1], e[2]) - Vector2(0, 5))): print("REACH FAIL badly placed ", e)
+	for e in lv.spawns: if e[0] == "shark" and not lv.wet(Level.at(e[1], e[2]) - Vector2(0, 5)): print("REACH FAIL dry shark ", e)
+
+# Saves, wipes, loads and compares. Uses its own file.
+func saving() -> void:
+	var pl: Player = game.player
+	game.save_path = "user://test.json"
+	game.restart()
+	pl.owned = []; pl.worn = {}
+	game.gain("wings", true); game.gain("fangs", true); game.gain("jaws", true)
+	pl.can_dash = true; game.travel(2); game.felled.append("2:8")
+	pl.position = game.level.hearts[0]; game._places(); ok("heart adds a life", pl.max_hp == 6 and pl.hp == 6)
+	pl.position = game.level.dens[1]; pl.floor_ = true; game._places()
+	game.kills = 7
+	game.save_game()
+	var d: Dictionary = game.read_save()
+	pl.owned = []; pl.worn = {}; game.restart()
+	ok("new hunt starts over", game.level.idx == 0 and pl.max_hp == 5 and not pl.can_dash)
+	game.load_save(d)
+	ok("area and den", game.level.idx == 2 and pl.position.distance_to(game.level.dens[1]) < 5)
+	ok("parts", pl.owned == ["wings", "fangs", "jaws"] and pl.has("wings") and pl.has("fangs") and not pl.has("jaws"), pl.worn)
+	ok("progress", pl.can_dash and pl.max_hp == 6 and game.kills == 7 and "2:0" in game.got_hearts)
+	ok("beaten guardian stays dead", game.boss == null and game.enemies.size() == 8, game.enemies.size())
+	pl.position = game.level.hearts[0]; game._places(); ok("heart only once", pl.max_hp == 6)
+	var f := FileAccess.open(game.save_path, FileAccess.WRITE); f.store_string("{broken"); f.close()
+	ok("broken save is ignored", game.read_save().is_empty())
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
+	game.save_path = ""
+	# areas join up both ways
+	game.restart(); pl.position = game.level.exit_.get_center(); game._places(); ok("walk on to area 2", game.level.idx == 1)
+	pl.position.x = 20; game._places(); ok("walk back to area 1", game.level.idx == 0 and pl.position.distance_to(game.level.back_in) < 5)
+	# menus
+	game.mode = "pause"; game.choose("resume"); ok("resume", game.mode == "play")
+	game.choose("quit"); ok("quit to title", game.mode == "title" and game.menu()[0][0] == "continue")
+	game.choose("new"); ok("asks before erasing", game.mode == "title"); game.choose("new"); ok("then starts", game.mode == "play")
 
 var cur := {}
 func drive(n: int, inp: Callable) -> void:
@@ -73,7 +130,7 @@ func fresh(ids: Array, kind := "", gap := 70.0, hp := 20) -> Enemy:
 	var pl: Player = game.player
 	pl.owned = []; pl.worn = {}; pl.art.graft = pl.worn
 	for id in ids: game.gain(id, true)
-	pl.position = Level.at(33, 28); pl.face = 1; pl.combo = 0; pl.hide_cd = 0; pl.atk_cd = 0
+	pl.position = Level.at(33, 28); pl.face = 1; pl.combo = 0; pl.hide_cd = 0; pl.atk_cd = 0; pl.dash_cd = 0; pl.dash_t = 0
 	pl.vel = Vector2.ZERO; pl.floor_ = true
 	drive(5, func(_k): pass)
 	if kind == "": return null
@@ -119,6 +176,19 @@ func parts() -> void:
 	e = fresh(["talons"], "croc", 0.0); pl.position.y -= 70; pl.floor_ = false
 	drive(3, func(k): cur.y = 1.0; cur.atk_p = k == 0; pl.inv = 1.0)
 	ok("talons and bounce", e.hp == 17 and pl.vel.y < 0, [e.hp, pl.vel.y])
+	e = fresh(["frost"], "croc"); claws(1); ok("frost", e.chill > 0.5, e.chill)
+	for k in [[], ["fin"]]:
+		e = fresh(k, "croc", 90.0); pl.can_dash = true
+		drive(20, func(q): cur.dash_p = q == 0); ok("pounce %s" % [k], e.hp == (17 if k.size() else 19), e.hp)
+	var gaps: Array = []
+	for k in [[], ["leotail"]]:
+		fresh(k); pl.can_dash = true; pl.position.x = Level.at(26, 28).x
+		var x0 := pl.position.x
+		drive(60, func(q): cur.dash_p = true); gaps.append(pl.position.x - x0)
+	ok("leopard tail", gaps[1] > gaps[0] * 1.15, gaps)
+	for k in [[], ["dragonlegs"]]:
+		fresh(k); pl.position = Vector2(52 * 48 - 40, 17.6 * 48); pl.position = Vector2(51 * 48 + 18, 16 * 48); pl.floor_ = false; pl.vel = Vector2(0, 100)
+		drive(30, func(_q): cur.x = -1.0); ok("wall slide %s" % [k], absf(pl.vel.y - (0.0 if k.size() else 130.0)) < 1, pl.vel.y)
 	e = fresh(["mane"], "croc"); claws(1); ok("mane", pl.blood == 19, pl.blood)
 	fresh(["hide"]); game.hurt(Vector2.RIGHT); a = pl.hp; pl.inv = 0; game.hurt(Vector2.RIGHT)
 	ok("hide blocks one hit", a == 5 and pl.hp == 4, [a, pl.hp])
@@ -135,7 +205,7 @@ func parts() -> void:
 
 func looks() -> void:
 	RenderingServer.render_loop_enabled = false
-	var sets := [["fangs", "talons", "wolflegs", "wings"], ["jaws", "paws", "lionlegs", "hide", "tail"], ["mane", "paws", "wolflegs", "wings", "tail"]]
+	var sets := [["fangs", "talons", "wolflegs", "wings"], ["jaws", "paws", "lionlegs", "hide", "tail"], ["mane", "frost", "dragonlegs", "fin", "leotail"]]
 	for n in 3:
 		fresh(sets[n]); game.zoom = 2.6; game.zoom_to = 2.6; cur = idle(); cur.any = false
 		await game.wait(0.3); await snap("p%d" % n)
@@ -174,7 +244,7 @@ func brain(skill: float) -> Dictionary:
 			i.x = signf(d); i.dash_p = absf(d) < 190
 		else:
 			i.x = -signf(d)
-			if absf(pl.position.x - (112 * 48 if d > 0 else 138 * 48)) < 170:  # cornered: pounce out underneath
+			if absf(pl.position.x - (game.level.arena.position.x - 48 if d > 0 else game.level.arena.end.x + 48)) < 170:  # cornered: pounce out underneath
 				i.x = signf(d); i.dash_p = absf(d) < 200
 	else:
 		i.x = signf(d) if absf(d) > 118 else (signf(d) if signf(d) != pl.face else 0.0)
@@ -182,30 +252,35 @@ func brain(skill: float) -> Dictionary:
 		if pl.hp <= 3 and pl.blood >= 33 and absf(d) > 260: i = idle(); i.heal = true
 	return i
 
-func fight() -> void:
+# Fights a guardian from outside its door, with the parts and lives a player might have by then.
+func fight(area: int) -> void:
+	var load_out: Array = [[["wolflegs"], 6], [["paws", "fangs"], 8]][0 if area == 2 else 1]
 	for skill in [0.2, 0.5, 0.8]:
 		var wins := 0
 		var secs := 0.0
 		var left := 0.0
 		for n in 20:
-			game.respawn()
+			game.restart()
 			var pl: Player = game.player
-			pl.can_dash = true
-			pl.position = Level.at(115, 28)
+			pl.owned = []; pl.worn = {}; pl.art.graft = pl.worn
+			for k in load_out[0]: game.gain(k, true)
+			game.travel(area)
+			pl.can_dash = true; pl.max_hp = load_out[1]; pl.hp = pl.max_hp
+			for e in game.enemies.duplicate(): if not e.boss: game.enemies.erase(e); e.queue_free()
+			pl.position = Vector2(game.level.arena.position.x + 60, game.level.arena.end.y)
 			game.bot = brain.bind(skill)
 			var f := 0
-			while game.mode == "play" and f < 60 * 150 and not (game.boss and game.boss.stag > 0):
+			while game.mode == "play" and f < 60 * 120 and not (game.boss and game.boss.stag > 0):
 				var h0 := pl.hp
 				game.step(S); f += 1
 				if pl.hp < h0:
-					var b = game.boss
-					var w: String = b.st + " " + b.move
+					var w: String = game.boss.st + " " + game.boss.move
 					for s in game.shots: if s[0].distance_to(pl.position) < 70: w = s[2]
 					why[w] = why.get(w, 0) + 1
 			if game.boss and game.boss.stag > 0: wins += 1
 			secs += f * S
 			left += game.boss.hp
-		print("BOSS skill=%.1f wins=%d/20 avg=%.0fs, bear health left %.1f" % [skill, wins, secs / 20, left / 20], why)
+		print("BOSS %s skill=%.1f wins=%d/20 avg=%.0fs health left %.1f " % [game.boss.kind, skill, wins, secs / 20, left / 20], why)
 		why = {}
 		await get_tree().process_frame
 
@@ -218,29 +293,30 @@ func snap(n: String) -> void:
 func at(x: int, y: int) -> void:
 	game.player.position = Level.at(x, y); game.player.vel = Vector2.ZERO; game.cam = game.player.position; game.player.inv = 0
 
-func shots() -> void:
+func shots(area: int) -> void:
 	var inp := {v = idle()}
 	game.bot = func(): var r: Dictionary = inp.v; inp.v = r.duplicate(); inp.v.atk_p = false; inp.v.jump_p = false; inp.v.dash_p = false; return r
-	await game.wait(0.4); await snap("1_title")
-	game.mode = "play"
-	inp.v.x = 1.0; await game.wait(0.5); await snap("2_run")
-	game.respawn(); at(31, 28); game.player.face = 1.0; inp.v.x = 0.0
-	for k in 3: inp.v.atk_p = true; await game.wait(0.12); if k == 1: await snap("3_claw") 
-	for e in game.enemies.duplicate():
-		if e.kind == "wolf" and e.position.x < 40 * 48: e.hp = 1; game.player.position = e.position - Vector2(60, 0); game.hit(e, 1, Vector2.RIGHT); break
-	await game.wait(0.22); await snap("4_wolfkill")
-	game.player.inv = 9; await game.wait(1.0); await snap("5_after")
-	for k in [["croc", 38, 13], ["lion", 102, 28], ["bear", 128, 28]]:
-		game.respawn(); at(k[1], k[2]); game.player.inv = 30; game.player.can_dash = true
-		await game.wait(0.45); await snap("6_%s" % k[0])
+	if area == 0:
+		await game.wait(0.3); await snap("1_title")
+		game.saved = {v = 1}; game.mode = "pause"; await game.wait(0.1); await snap("1_pause"); game.saved = {}
+	game.player.max_hp = 9; game.player.hp = 7
+	var spots: Array = [
+		[[33, 28, "wolf"], [62, 12, ""], [105, 28, "lion"]],
+		[[27, 31, "shark"], [52, 33, ""], [40, 28, "komodo"], [104, 16, "komodo"]],
+		[[27, 28, "leopard"], [47, 16, ""], [74, 20, ""], [108, 28, "polar"]],
+		[[30, 28, "komodo"], [66, 13, "lion"], [44, 10, ""], [117, 28, "bear"]]][area]
+	for n in spots.size():
+		var k: Array = spots[n]
+		game.travel(area); game.mode = "play"; at(k[0], k[1]); game.player.inv = 60
+		await game.wait(0.5); await snap("a%d_%d" % [area + 1, n])
+		if k[2] == "": continue
 		for e in game.enemies.duplicate():
-			if e.kind == k[0]:
+			if e.kind == k[2] and absf(e.position.x - game.player.position.x) < 700:
 				e.awake = true; e.hp = 1; game.player.position = e.position - Vector2(e.hw + 20, 0)
-				game.hit(e, 1, Vector2.RIGHT); await game.wait(0.4); await snap("7_%s_stag" % k[0])
 				game.hit(e, 1, Vector2.RIGHT)
-				await game.wait(0.75); await snap("8_%s_bite" % k[0])
-				await game.wait(0.85); await snap("9_%s_tear" % k[0])
-				await game.wait(1.6); await snap("9b_%s_end" % k[0])
+				if e.stag > 0:
+					await game.wait(0.2); game.hit(e, 1, Vector2.RIGHT); await game.wait(1.6)
+				else: await game.wait(0.2)
+				await snap("a%d_%d_kill" % [area + 1, n])
 				break
-	game.respawn(); at(62, 28); await game.wait(0.3); await snap("a_pit")
 	print("SHOTS done")

@@ -1,6 +1,6 @@
 # Apex
 
-A gory side-scrolling action game about apex predators. You are a white tiger. Kill what else hunts here, wear what falls off, and take down Old Ruin, the grizzly.
+A gory side-scrolling action game about apex predators. You are a white tiger. Cross four areas, kill what else hunts there, wear what falls off, and take down Old Ruin, the grizzly.
 
 Open the folder in Godot 4.8 and press Play.
 
@@ -12,3 +12,4 @@ Open the folder in Godot 4.8 and press Play.
 | Pounce, once learned | Pounce | L or Shift |
 | Heal | Hold heal | H |
 | Body parts | Body | I or Tab |
+| Pause | Pause | Esc or P |

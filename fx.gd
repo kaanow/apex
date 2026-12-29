@@ -38,16 +38,16 @@ func dust(p: Vector2, n: int, c := Color("7d98a0"), speed := 130.0) -> void:
 func arc(p: Vector2, ang: float, reach: float) -> void:
 	arcs.append([p, ang, reach, 1.0])
 
-func gib(kind: String, part: String, p: Vector2, face: float, vel: Vector2, headless := false) -> void:
+func gib(kind: String, part: String, p: Vector2, face: float, vel: Vector2, headless := false, size := 1.0) -> void:
 	var b := Beast.new().setup(kind)
 	b.only = part
 	b.headless = headless
 	b.gore = 1.0
 	b.jaw = 0.8 if part == "head" else 0.0
-	b.scale.x = face
+	b.scale = Vector2(face, 1) * size
 	b.position = p
 	bits.add_child(b)
-	gibs.append({n = b, vel = vel, spin = randf_range(-9, 9), rest = false, bleed = 1.6, r = {"head": Beast.SPEC[kind].hs * 0.8, "leg": 6.0, "tail": 5.0, "wing": 6.0}.get(part, Beast.SPEC[kind].wa * 0.8)})
+	gibs.append({n = b, vel = vel, spin = randf_range(-9, 9), rest = false, bleed = 3.0, r = {"head": Beast.SPEC[kind].hs * 0.8, "leg": 6.0, "tail": 5.0, "wing": 6.0}.get(part, Beast.SPEC[kind].wa * 0.8)})
 	if gibs.size() > 46:
 		gibs[0].n.queue_free()
 		gibs.pop_front()
@@ -64,6 +64,8 @@ func step(dt: float) -> void:
 		if d[4] <= 0: continue
 		d[1].y += (1300.0 if d[5] else -60.0) * dt
 		var q: Vector2 = d[0] + d[1] * dt
+		if d[5] and lv.wet(q):
+			continue
 		if d[5] and lv.solid(q):
 			if randf() < 0.55:
 				var from_top: bool = not lv.solid(Vector2(q.x, d[0].y - 6)) and d[1].y > 0
@@ -75,7 +77,7 @@ func step(dt: float) -> void:
 	for a in arcs: a[3] -= dt * 6.5
 	arcs = arcs.filter(func(a): return a[3] > 0)
 	for g in gibs:
-		if g.bleed > 0:
+		if g.bleed > 0 and absf(g.n.position.x - game.player.position.x) < 1100:
 			g.bleed -= dt
 			if randf() < 0.5: spray(g.n.position, Vector2.UP, 1, 150, 1.5)
 		if g.rest: continue

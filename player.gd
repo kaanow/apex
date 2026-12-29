@@ -11,6 +11,9 @@ var wall := 0
 var drop := false
 var face := 1.0
 var hp := 5
+var max_hp := 5
+var wet := false
+var ice := false
 var blood := 0.0          # 0..100, a heal costs 33
 var can_dash := false
 var coyote := 0.0
@@ -51,12 +54,14 @@ func box() -> Rect2:
 func step(dt: float, i: Dictionary) -> void:
 	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv", "hide_cd"]: set(k, maxf(0, get(k) - dt))
 	if i.jump_p: buf = 0.12
+	wet = game.level.wet(position - Vector2(0, 20))
+	if wet: air_jump = true; dash_ok = true
 	if floor_:
 		coyote = 0.09
 		dash_ok = true
 		air_jump = true
 		if game.level.solid(position + Vector2(-hw, 5)) and game.level.solid(position + Vector2(hw, 5)): safe = position
-	var healing: bool = i.heal and floor_ and blood >= 33 and hp < 5 and dash_t <= 0
+	var healing: bool = i.heal and floor_ and blood >= 33 and hp < max_hp and dash_t <= 0
 	if healing:
 		heal_t += dt
 		if heal_t > 0.75:
@@ -65,7 +70,7 @@ func step(dt: float, i: Dictionary) -> void:
 	else: heal_t = 0
 	if i.x != 0 and lock <= 0 and dash_t <= 0: face = signf(i.x)
 	if i.dash_p and can_dash and dash_cd <= 0 and dash_ok:
-		dash_t = 0.21; dash_cd = 0.48; dash_ok = floor_
+		dash_t = 0.21; dash_cd = 0.24 if has("leotail") else 0.48; dash_ok = floor_
 		if wall != 0 and not floor_: face = -wall
 		struck.clear()
 		game.sfx.play("dash"); game.fx.dust(position - Vector2(0, 16), 9)
@@ -76,11 +81,20 @@ func step(dt: float, i: Dictionary) -> void:
 		if dash_t <= 0: vel.x = face * RUN
 	else:
 		var want: float = 0.0 if healing else i.x * RUN * (1.25 if has("wolflegs") else 1.0)
-		if lock <= 0: vel.x = move_toward(vel.x, want, (3600 if floor_ else 2600) * dt)
-		vel.y = minf(vel.y + GRAV * dt, 950)
-		if not i.jump and vel.y < -260: vel.y = move_toward(vel.y, -260, 5200 * dt)
+		if lock <= 0: vel.x = move_toward(vel.x, want, ((1300 if ice else 3600) if floor_ else 2600) * dt)
+		if wet:   # swimming: slow, floaty, every press of jump is a stroke
+			var sp := 1.5 if has("fin") else 1.0
+			vel.x = clampf(vel.x, -215 * sp, 215 * sp)
+			vel.y = move_toward(vel.y, 235.0 if i.y > 0 else 90.0, (900 if vel.y > 90 else 700) * dt)
+			if buf > 0:
+				buf = 0
+				vel.y = -330 if game.level.wet(position - Vector2(0, 62)) else JUMP * 0.92
+				game.sfx.play("jump", -4, 0.7)
+		else: vel.y = minf(vel.y + GRAV * dt, 950)
+		if not i.jump and vel.y < -260 and not wet: vel.y = move_toward(vel.y, -260, 5200 * dt)
 		var hold: bool = wall != 0 and not floor_ and i.x == wall
-		if hold and vel.y > 130: vel.y = 130; dash_ok = true; air_jump = true
+		var slip := 0.0 if has("dragonlegs") else 130.0
+		if hold and vel.y > slip: vel.y = slip; dash_ok = true; air_jump = true
 		if has("wings") and i.jump and not floor_ and vel.y > 150: vel.y = 150
 		if buf > 0 and not healing:
 			if i.y > 0 and floor_ and game.level.tile(int(position.x / 48), int((position.y + 4) / 48)) == 2:
@@ -136,7 +150,7 @@ func attack(y: float) -> void:
 
 func pose(dt: float, i: Dictionary, healing: bool) -> void:
 	art.scale = Vector2(face, 1)
-	art.air = not floor_
+	art.air = not floor_ and not wet
 	art.vy = vel.y
 	art.run = move_toward(art.run, clampf(absf(vel.x) / RUN, 0, 1), dt * 8)
 	art.ph += absf(vel.x) * dt * 0.052

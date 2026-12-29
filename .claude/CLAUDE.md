@@ -9,18 +9,20 @@ A gory side-scrolling action game in the style of Hollow Knight, where every cre
 The owner chose the `kaanow` account for this repo (usual default is voxelisKW). Do not ask again.
 
 ## Layout
-- `game.gd` world, camera, combat, finishers, loot, HUD, body screen. `mode` is title, play, body, kill, dead or won.
-- `level.gd` map carved from a tile grid in `_init`, and the only physics: `slide()` moves a box against tiles. No Godot physics bodies.
-- `player.gd`, `enemy.gd` movement and behaviour. `beast.gd` draws every animal in code from `SPEC`, including torn-off pieces (`only`) and worn parts (`graft`).
-- `parts.gd` body parts: slot, source animal, effect text, drop chance. Effects live in `player.gd` and `game.gd`, checked with `player.has(id)`.
-- `fx.gd` blood, arcs, gibs. `sfx.gd` sounds synthesised at start-up. `pad.gd` touch and keyboard input.
+- `game.gd` world, camera, combat, finishers, loot, saving, menus, HUD, body screen. `mode` is title, play, pause, body, kill, dead or won.
+- `level.gd` four areas, one function each (`_cavern`, `_mire`, `_ridge`, `_throne`), carved from a 142 x 40 tile grid. Also the only physics: `slide()` moves a box against tiles. No Godot physics bodies.
+- `player.gd`, `enemy.gd` movement and behaviour. `beast.gd` draws every animal in code from `SPEC`, including torn-off pieces (`only`), stumps (`_stump`), worn parts (`graft`) and their stitched joins (`_seam`).
+- `parts.gd` 14 body parts: slot, source animal, effect text, drop chance. Effects live in `player.gd` and `game.gd`, checked with `player.has(id)`.
+- `fx.gd` blood, arcs, gibs. `sfx.gd` sounds and music loops synthesised in code. `pad.gd` touch and keyboard input.
 - There are no image or audio files. Fonts are Google Fonts under the Open Font License.
 
 ## Rules of the game
-- 5 lives. Hits fill blood; 33 blood heals 1. Big animals stagger at 0 health and can be finished.
-- The pounce, from the shrine, is needed to cross the spike pit. Eagle Wings may also be able to cross it; that is allowed.
-- One part per slot (head, claws, legs, back, tail). Each kill rolls a chance to drop a part you do not own; each miss adds 15%. Parts survive death and a new hunt, but not closing the page: nothing is saved to disk yet.
+- 5 lives plus one hidden heart per area. Hits fill blood; 33 blood heals 1. Big animals stagger at 0 health and can be finished.
+- Areas: Bone Cavern (learn the pounce, needed for the spike pit), Drowned Mire (swimming, sharks), White Ridge (ice, icicles, polar bear guardian), Carrion Throne (Old Ruin, final boss). You can walk back.
+- One part per slot (head, claws, legs, back, tail). Each kill rolls a chance to drop a part you do not own; each miss adds 15%.
+- Dens heal, save and bring the hunted back. Guardians and elites (`"elite"` in spawns) stay dead, by tag `area:spawn index`, so do not reorder spawns or hearts without bumping the save version.
+- Saves are JSON at `user://apex.json`, plus a copy in the browser's localStorage through `window.apexStore`, defined in the export preset's head_include. Saved at dens, new areas, pickups, guardians and quitting. A new hunt erases parts.
 
 ## Checks
-`tools/check.sh "reach parts boss shots looks"` runs in parallel. `reach` explores the map with the real movement code, without enemies. `parts` asserts every part's effect. `boss` is a simple bot, about 5 wins in 20 at best. `shots` and `looks` write pictures to `out/` and need Xvfb.
-Web build: `godot --headless --path . --export-release Web build/web/index.html` (no threads), then `node tools/webtest.js <url> <picture prefix> <width> <height>` with Playwright.
+`tools/check.sh "reach1 reach2 reach3 reach4 parts saving boss3 boss4"` runs in parallel, then `"shots1 shots2 shots3 shots4 looks"` for pictures in `out/` (needs Xvfb). `reach` explores an area with the real movement code, without enemies. `boss` is a simple bot with typical parts; it wins about half its fights.
+Web build: `godot --headless --path . --export-release Web build/web/index.html` (no threads), then `node tools/webtest.js <url> <picture prefix> <width> <height>` with Playwright. It checks touch, and that a hunt survives a reload.

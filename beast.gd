@@ -11,6 +11,10 @@ const SPEC := {
 	"lion": {L = 78, H = 42, ch = 21, wa = 15, hs = 17, lw = 12, head = "cat", c = "b98a4c", d = "7c5629", eye = "ffb02e", tail = 58, tw = 5},
 	"croc": {L = 96, H = 17, ch = 15, wa = 15, hs = 15, lw = 10, head = "croc", c = "64805a", d = "3d5239", eye = "e9ff4a", tail = 96, tw = 21},
 	"bear": {L = 128, H = 66, ch = 43, wa = 37, hs = 30, lw = 25, head = "bear", c = "7d5638", d = "523622", eye = "ff5a3c", tail = 8, tw = 10},
+	"komodo": {L = 84, H = 18, ch = 13, wa = 14, hs = 12, lw = 9, head = "croc", long = 2.2, c = "9a8a62", d = "655a3e", eye = "ff9a2e", tail = 92, tw = 15},
+	"leopard": {L = 62, H = 30, ch = 14, wa = 11, hs = 12, lw = 10, head = "cat", c = "c9cfd8", d = "8d97a6", eye = "9dff9a", tail = 66, tw = 8},
+	"polar": {L = 116, H = 58, ch = 37, wa = 34, hs = 25, lw = 23, head = "bear", c = "dfe6ea", d = "a3b1bd", eye = "7fd0ff", tail = 7, tw = 10},
+	"shark": {L = 74, H = 18, ch = 17, wa = 15, hs = 17, lw = 8, head = "fish", c = "6f8794", d = "465a66", eye = "0a0a0a", tail = 34, tw = 22},
 	"eagle": {L = 34, H = 20, ch = 11, wa = 8, hs = 10, lw = 5, head = "bird", c = "6d5340", d = "46342a", eye = "ffd23c", tail = 24, tw = 13},
 }
 var kind := "tiger"
@@ -109,6 +113,9 @@ func _draw() -> void:
 	if kind == "eagle":
 		_bird()
 		return
+	if kind == "shark":
+		_shark()
+		return
 	var c := col("c")
 	var d := col("d")
 	var L: float = s.L / 2.0
@@ -132,6 +139,8 @@ func _draw() -> void:
 			leg(Vector2(L if f else -L, hy), Vector2((L if f else -L) + 14, -s.H * 0.2), 0.8 if f else -0.8, c)
 			draw_circle(Vector2(0, -s.H - s.wa * 0.3), s.wa * 0.75, MEAT)
 			for i in 3: draw_arc(Vector2(3 if f else -3, -s.H - s.wa * 0.3), s.wa * (0.25 + i * 0.2), -1.2, 1.4, 8, BONE, 2.0, true)
+			if f: _stump(neck() + Vector2(-2, 4), s.hs * 0.55)
+			else: _stump(Vector2(-L - s.wa * 0.6, -s.H - s.wa * 0.3), minf(12, s.wa * 0.45))
 			var gut := PackedVector2Array()
 			for i in 14: gut.append(Vector2((-1 if f else 1) * i * 3.2, -s.H * 0.7 + sin(i * 1.3) * 6 + i * 1.5))
 			draw_polyline(gut, Color("5e0c14"), 8.0, true); draw_polyline(gut, Color("d97a80"), 5.0, true)
@@ -144,9 +153,11 @@ func _draw() -> void:
 	match graft.get("claws", ""):
 		"paws": fc = Color("7d5638"); fat = 1.75
 		"talons": fc = Color("d8a531"); fat = 0.8
+		"frost": fc = Color("dfe6ea"); fat = 1.6
 	match graft.get("legs", ""):
 		"wolflegs": rc = Color("6a7486")
 		"lionlegs": rc = Color("b98a4c")
+		"dragonlegs": rc = Color("9a8a62")
 	var flap := (sin(t * 16) * 0.8 + 0.1) if air and vy < 0 else 0.75 if air else -0.12 + sin(t * 2) * 0.05
 	if graft.get("back") == "wings": _wing(Vector2(8, hy - s.wa), flap * 0.9 + 0.1, Color("46342a"))
 	leg(Vector2(-L + 4, hy), foot_at(-L + 4, PI, false), -0.9, rc.darkened(0.22), true)
@@ -159,6 +170,7 @@ func _draw() -> void:
 			var x := lerpf(-L * 1.05, L, i / 7.0)
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 6, hy - s.wa * 1.0), Vector2(x + 6, hy - s.wa * 1.0), Vector2(x - 1, hy - s.wa * 1.0 - 13)]), Color("3d5239"))
 			draw_circle(Vector2(x, hy - s.wa * 0.8), 5, Color("64805a"))
+	if graft.get("back") == "fin": shape(PackedVector2Array([Vector2(-14, hy - s.wa * 0.9), Vector2(-20, hy - s.wa - 27), Vector2(12, hy - s.wa * 1.05)]), Color("6f8794"), false)
 	leg(Vector2(-L, hy), foot_at(-L, 0, false), -0.9, rc)
 	var ff := foot_at(L, PI + 0.6, true)
 	if swipe > 0:
@@ -166,17 +178,66 @@ func _draw() -> void:
 		ff = Vector2(L, hy) + Vector2.from_angle(a) * s.H * 1.2
 	leg(Vector2(L, hy), ff, 0.8, fc, true, fat)
 	if graft.get("back") == "wings": _wing(Vector2(3, hy - s.wa), flap, Color("6d5340"))
+	if not graft.is_empty():
+		if graft.has("claws"): _seam(Vector2(L + 1, hy - 3), s.lw * 0.95, 0.2)
+		if graft.has("legs"): _seam(Vector2(-L, hy - 2), s.lw * 0.9, -0.2)
+		if graft.has("tail"): _seam(Vector2(-L - s.wa * 0.45, body_pts("")[0].y - 2), 7, PI / 2)
+		if graft.has("back"): _seam(Vector2(3, hy - s.wa), 7, 0)
 	if headless: _stump(neck(), s.hs * 0.7)
-	else: _head(Transform2D(head_rot, neck()))
+	else:
+		if graft.has("head"): _seam(neck() + Vector2(-s.hs * 0.55, 5), s.hs * 0.7, PI / 2)
+		_head(Transform2D(head_rot, neck()))
 
 func _stump(p: Vector2, r: float) -> void:
-	draw_circle(p, r + 2, INK); draw_circle(p, r, MEAT); draw_circle(p, r * 0.7, BLOOD); draw_circle(p, r * 0.35, BONE)
+	# ragged skin, a rim of fat, wet muscle, a snapped bone, then strings of sinew that swing and drip
+	var rim := PackedVector2Array()
+	var fat := PackedVector2Array()
+	for i in 14:
+		var q := 1.0 + 0.32 * sin(i * 2.7 + r) + (0.22 if i % 2 else 0.0)
+		rim.append(p + Vector2.from_angle(i * TAU / 14) * (r * q + 2))
+		fat.append(p + Vector2.from_angle(i * TAU / 14 + 0.1) * r * (0.72 + q * 0.2))
+	draw_colored_polygon(rim, Color("4c070d"))
+	rim.append(rim[0]); draw_polyline(rim, INK, 2.0, true)
+	draw_colored_polygon(fat, Color("d8a88a"))
+	draw_circle(p, r * 0.8, MEAT)
+	for i in 5:
+		var a := i * TAU / 5 + r
+		draw_circle(p + Vector2.from_angle(a) * r * 0.45, r * 0.27, BLOOD if i % 2 else Color("d4323c"))
+	var tip := p + Vector2(r * 0.25, -r * 0.35)
+	draw_line(p, tip, INK, r * 0.62 + 3); draw_line(p, tip, BONE, r * 0.62)
+	draw_circle(tip, r * 0.31, BONE); draw_circle(tip, r * 0.17, Color("8a1a22"))
+	for i in 4:
+		var o := p + Vector2(lerpf(-r, r, i / 3.0) * 0.8, r * 0.5)
+		var l := r * (0.9 + 0.6 * absf(sin(i * 3.1 + r)))
+		var down := Vector2.DOWN.rotated(-global_rotation * signf(global_scale.y) + sin(t * 3 + i) * 0.25)
+		var e := o + down * l
+		draw_polyline(PackedVector2Array([o, o.lerp(e, 0.5) + Vector2(sin(t * 4 + i) * 2, 0), e]), Color("a81822") if i % 2 else Color("e08a8a"), 2.2, true)
+		var k := fposmod(t * 0.9 + i * 0.27, 1.0)
+		draw_circle(e + down * k * k * 26, 2.4 * (1 - k * 0.5), BLOOD)
+
+# Raw join between the tiger and a stolen part: torn skin, thread stitches and a slow bleed.
+func _seam(p: Vector2, r: float, a: float) -> void:
+	var u := Vector2.from_angle(a)
+	var n := u.orthogonal()
+	var pts := PackedVector2Array()
+	for i in 10:
+		var k := i / 9.0 * 2 - 1
+		pts.append(p + u * k * r * 1.25 + n * (2.6 + (1.8 if i % 2 else 0.0)))
+	for i in 10:
+		var k := 1 - i / 9.0 * 2
+		pts.append(p + u * k * r * 1.25 - n * (2.6 + (1.8 if i % 2 else 0.0)))
+	draw_colored_polygon(pts, Color("6a0b12"))
+	draw_line(p - u * r, p + u * r, Color("d4323c"), 2.2, true)
+	for i in 4:
+		var q := p + u * lerpf(-r, r, i / 3.0)
+		draw_line(q - n * 5.5, q + n * 5.5, Color("1b1412"), 1.8, true)
+	draw_line(p + u * r * 0.4, p + u * r * 0.4 + Vector2(0, 9 + sin(t * 1.7) * 3), BLOOD, 2.4, true)
 
 func _tail(p: Vector2, c: Color) -> void:
-	var croc: bool = s.head == "croc" or graft.has("tail")
-	var tl: float = 66.0 if graft.has("tail") else s.tail
-	var tw: float = 17.0 if graft.has("tail") else s.tw
-	if graft.has("tail"): c = Color("64805a").lerp(Color.WHITE, flash * 0.85)
+	var croc: bool = s.head == "croc" or graft.get("tail") == "tail"
+	var tl: float = 66.0 if graft.has("tail") else float(s.tail)
+	var tw: float = {"tail": 17.0, "leotail": 9.0}.get(graft.get("tail", ""), float(s.tw))
+	if graft.has("tail"): c = Color("64805a" if croc else "c9cfd8").lerp(Color.WHITE, flash * 0.85)
 	var n := 9
 	var up := PackedVector2Array()
 	var dn := PackedVector2Array()
@@ -206,7 +267,7 @@ func _marks(part: String) -> void:
 			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
 			var top: float = y0 - 1 - (4.0 if x > L * 0.3 else 0.0)
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 3, top), Vector2(x + 3, top), Vector2(x + 2 + sin(i) * 3, top + s.wa * 1.15)]), Color("26242c"))
-	elif s.head == "croc":
+	elif s.head == "croc" and kind != "komodo":
 		for i in 9:
 			var x := lerpf(-L, L * 0.9, i / 8.0)
 			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
@@ -216,6 +277,11 @@ func _marks(part: String) -> void:
 			var x := lerpf(-L * 0.8, L * 0.8, i / 5.0)
 			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
 			draw_line(Vector2(x, y0 + s.wa * 0.5), Vector2(x - s.wa * 0.4, y0 + s.wa * 0.9), col("d"), 2.5, true)
+	if kind == "leopard":
+		for i in 12:
+			var x := lerpf(-L * 0.95, L * 0.95, fposmod(i * 0.382, 1.0))
+			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
+			draw_arc(Vector2(x, y0 + 3 + (i % 3) * s.wa * 0.55), 3.2, 0.4, 5.4, 8, Color("3a3f4a"), 2.2, true)
 	if gore > 0.5 and part == "":
 		draw_circle(Vector2(L * 0.8, y0 + s.ch * 0.9), s.ch * 0.45 * gore, BLOOD)
 		draw_circle(Vector2(L * 0.45, y0 + s.ch), s.ch * 0.3 * gore, BLOOD)
@@ -231,6 +297,7 @@ func _head(m: Transform2D) -> void:
 		for i in 16: mane.append(Vector2.from_angle(i * TAU / 16) * r * (1.9 if i % 2 else 1.5) + Vector2(-r * 0.4, r * 0.25))
 		shape(mane, Color("4a2b14").lerp(Color.WHITE, flash * 0.8), false)
 	var long: float = {"cat": 1.25, "dog": 1.9, "croc": 3.1, "bear": 1.6}[s.head]
+	long = s.get("long", long)
 	var th: float = {"cat": 0.62, "dog": 0.42, "croc": 0.36, "bear": 0.55}[s.head]
 	var rows: bool = s.head == "croc"
 	var tooth := 1.0
@@ -308,3 +375,38 @@ func _wing(p: Vector2, f: float, c: Color) -> void:
 		var n := Vector2.from_angle(ang).orthogonal() * 5.5
 		shape(PackedVector2Array([a + n, a + n * 0.9 + (e - a) * 0.7, e, a - n * 0.9 + (e - a) * 0.7, a - n]), c.darkened(0.25 if i % 2 else 0.1), false)
 	limb(p, tip, 11, 6, c)
+
+func _shark() -> void:
+	var c := col("c")
+	var d := col("d")
+	var y := -20.0
+	if only == "head":
+		_shark_head(Vector2.ZERO, c, d); _stump(Vector2(-10, 2), 13); return
+	if only == "tail":
+		_fin_tail(Vector2.ZERO, c); _stump(Vector2.ZERO, 7); return
+	var w := sin(t * 9) * 4
+	if only == "": _fin_tail(Vector2(-44, y + w), c)
+	shape(PackedVector2Array([Vector2(-48, y + w), Vector2(-20, y - 13), Vector2(12, y - 18), Vector2(34, y - 12), Vector2(34, y + 13), Vector2(8, y + 17), Vector2(-22, y + 10)]), c)
+	shape(PackedVector2Array([Vector2(-20, y + 10), Vector2(8, y + 5), Vector2(34, y + 4), Vector2(34, y + 13), Vector2(8, y + 17)]), Color("d5dde0"), false)
+	shape(PackedVector2Array([Vector2(-8, y - 15), Vector2(-12, y - 40), Vector2(14, y - 17)]), d, false)
+	shape(PackedVector2Array([Vector2(4, y + 9), Vector2(-16, y + 30), Vector2(18, y + 12)]), d, false)
+	for i in 3: draw_line(Vector2(22 + i * 4, y - 6), Vector2(20 + i * 4, y + 6), INK, 2.0, true)
+	if only != "" : _stump(Vector2(-44, y), 8)
+	if headless or only != "": _stump(Vector2(34, y), 14)
+	else: _shark_head(Vector2(36, y), c, d)
+
+func _shark_head(p: Vector2, c: Color, _d: Color) -> void:
+	var j := 0.25 + jaw * 0.6
+	shape(PackedVector2Array([p + Vector2(-8, 4), p + Vector2(20, 6 + j * 16), p + Vector2(16, 12 + j * 18), p + Vector2(-8, 14)]), Color("d5dde0"), false)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-4, 2), p + Vector2(24, 2), p + Vector2(19, 6 + j * 16)]), Color("6d1019"))
+	for i in 5:
+		draw_colored_polygon(PackedVector2Array([p + Vector2(4 + i * 4, 1), p + Vector2(8 + i * 4, 1), p + Vector2(6 + i * 4, 8)]), BONE)
+		var k := i / 4.0
+		var b := (p + Vector2(4, 6 + j * 4)).lerp(p + Vector2(19, 6 + j * 16), k)
+		draw_colored_polygon(PackedVector2Array([b + Vector2(-2, 1), b + Vector2(2, 2), b + Vector2(0, -6)]), BONE)
+	shape(PackedVector2Array([p + Vector2(-9, -12), p + Vector2(12, -10), p + Vector2(34, 0), p + Vector2(22, 4), p + Vector2(-9, 5)]), c)
+	draw_circle(p + Vector2(12, -4), 3.2, INK); draw_circle(p + Vector2(13, -5), 1.0, Color.WHITE)
+	if gore > 0.1: draw_circle(p + Vector2(20, 6), 6 * gore, BLOOD)
+
+func _fin_tail(p: Vector2, c: Color) -> void:
+	shape(PackedVector2Array([p + Vector2(4, -5), p + Vector2(-14, -4), p + Vector2(-32, -26), p + Vector2(-22, 0), p + Vector2(-29, 18), p + Vector2(-12, 5), p + Vector2(4, 5)]), c, false)
