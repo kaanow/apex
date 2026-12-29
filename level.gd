@@ -16,7 +16,7 @@ var pal: Array = PALS[0]
 var spawns: Array = []       # [kind, tile x, tile y of the floor, optional "elite"]
 var dens: Array[Vector2] = []
 var shrine = null            # where the pounce is learned, or null
-var signs: Array = []        # [pos, touch text, keyboard text]
+var signs: Array = []        # [pos, touch text, keyboard text, optional controller text]
 var hearts: Array[Vector2] = []
 var icicles: Array = []      # tile x, y of the ceiling, each falls once per visit
 var gates: Array = []        # [tile x, top, bottom], solid while shut
@@ -80,9 +80,9 @@ func _cavern() -> void:
 	exit_ = tiles(118, 24, 3, 4); back_in = at(115, 28)
 	spawns = [["wolf", 33, 28], ["eagle", 43, 20], ["wolf", 47, 28], ["croc", 41, 13], ["wolf", 62, 28],
 		["wolf", 88, 28], ["eagle", 93, 19], ["croc", 95, 28], ["lion", 105, 28]]
-	signs = [[at(9, 24), "Slide left thumb to run", "A / D to run"],
-		[at(15, 22), "JUMP. Hold for height", "Space to jump. Hold for height"],
-		[at(29, 23), "CLAW. Aim with the stick", "J to claw. W / S to aim up or down"],
+	signs = [[at(9, 24), "Slide left thumb to run", "A / D to run", "Left stick to run"],
+		[at(15, 22), "JUMP. Hold for height", "Space to jump. Hold for height", "A to jump. Hold for height"],
+		[at(29, 23), "CLAW. Aim with the stick", "J or click to claw. W / S to aim up or down", "X to claw. Aim with the stick"],
 		[at(55, 26), "Jump off walls to climb", "Jump off walls to climb"],
 		[at(62, 23), "Too wide to jump. Climb first", "Too wide to jump. Climb first"]]
 

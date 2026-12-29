@@ -11,6 +11,8 @@ func _ready() -> void:
 	var area := int(what.right(1)) - 1
 	if what.begins_with("reach"): reach(area)
 	elif what == "saving": saving()
+	elif what == "input": input()
+	elif what == "icon": await icon()
 	elif "--parts" in args: parts()
 	elif "--looks" in args:
 		game.set_physics_process(true)
@@ -22,7 +24,7 @@ func _ready() -> void:
 	get_tree().quit()
 
 func idle() -> Dictionary:
-	return {x = 0.0, y = 0.0, jump = false, jump_p = false, atk_p = false, dash_p = false, heal = false, any = false}
+	return {x = 0.0, y = 0.0, jump = false, jump_p = false, atk_p = false, dash_p = false, heal = false}
 
 # Floods one area using real jumps, wall jumps, pounces and swimming from every spot it can stand on.
 func reach(area: int) -> void:
@@ -203,11 +205,82 @@ func parts() -> void:
 	for n in 1000: if Parts.roll("wolf", [], 0) == "": none += 1
 	ok("wolf drops sometimes", none > 580 and none < 720, "%d of 1000 gave nothing" % none)
 
+func press(e: InputEvent) -> Dictionary:
+	game.pad._input(e)
+	return game.pad.read()
+
+func joy(b: int, on := true) -> InputEvent:
+	var e := InputEventJoypadButton.new(); e.button_index = b; e.pressed = on
+	return e
+
+func push(a: int, v: float) -> InputEvent:
+	var e := InputEventJoypadMotion.new(); e.axis = a; e.axis_value = v
+	return e
+
+func click(p: Vector2, b := MOUSE_BUTTON_LEFT) -> InputEvent:
+	var e := InputEventMouseButton.new(); e.button_index = b; e.pressed = true; e.position = p
+	return e
+
+func tap(k: int) -> InputEvent:
+	var e := InputEventKey.new(); e.physical_keycode = k; e.pressed = true
+	return e
+
+func input() -> void:
+	var pad: Pad = game.pad
+	fresh(["fangs", "jaws"]); game.bot = Callable()
+	var r := press(joy(JOY_BUTTON_A)); ok("A jumps", r.jump and r.jump_p and pad.dev == "pad")
+	r = game.pad.read(); ok("held, pressed once", r.jump and not r.jump_p)
+	r = press(joy(JOY_BUTTON_A, false)); ok("released", not r.jump)
+	ok("X claws", press(joy(JOY_BUTTON_X)).atk_p); ok("B pounces", press(joy(JOY_BUTTON_B)).dash_p)
+	r = press(push(JOY_AXIS_TRIGGER_RIGHT, 0.9)); ok("RT pounces", r.dash_p); ok("RT once", not pad.read().dash_p)
+	ok("Y heals", press(joy(JOY_BUTTON_Y)).heal); press(joy(JOY_BUTTON_Y, false))
+	ok("LT heals", press(push(JOY_AXIS_TRIGGER_LEFT, 0.9)).heal); press(push(JOY_AXIS_TRIGGER_LEFT, 0.0))
+	ok("stick runs", press(push(JOY_AXIS_LEFT_X, -0.8)).x == -1.0); ok("drift ignored", press(push(JOY_AXIS_LEFT_X, 0.15)).x == 0.0)
+	press(push(JOY_AXIS_LEFT_X, 0.0)); ok("stick aims up", press(push(JOY_AXIS_LEFT_Y, -0.9)).y == -1.0); press(push(JOY_AXIS_LEFT_Y, 0.0))
+	ok("d-pad runs", press(joy(JOY_BUTTON_DPAD_RIGHT)).x == 1.0); press(joy(JOY_BUTTON_DPAD_RIGHT, false))
+	pad._input(joy(JOY_BUTTON_START)); game.step(S); ok("Menu pauses", game.mode == "pause")
+	pad._input(joy(JOY_BUTTON_DPAD_DOWN)); game.step(S); ok("d-pad moves in menus", game.sel == 1)
+	pad._input(joy(JOY_BUTTON_B)); game.step(S); ok("B goes back", game.mode == "play")
+	pad._input(joy(JOY_BUTTON_START)); game.step(S); pad._input(joy(JOY_BUTTON_A)); game.step(S); ok("A picks Resume", game.mode == "play")
+	pad._input(joy(JOY_BUTTON_BACK)); game.step(S); ok("View opens the body screen", game.mode == "body" and game.body.pick == "jaws")
+	pad._input(joy(JOY_BUTTON_A)); game.step(S); ok("A wears", game.player.has("jaws"))
+	pad._input(joy(JOY_BUTTON_DPAD_LEFT)); game.step(S); ok("marker moves", game.body.pick == "fangs")
+	pad._input(joy(JOY_BUTTON_DPAD_DOWN)); game.step(S); ok("marker goes down a row", Parts.ALL[game.body.pick].slot == "claws", game.body.pick)
+	pad._input(joy(JOY_BUTTON_B)); game.step(S); ok("B closes it", game.mode == "play")
+	pad.gone(0, false); ok("unplugging pauses", game.mode == "pause" and pad.dev == "keys"); game.mode = "play"
+	r = press(tap(KEY_SPACE)); ok("Space jumps", r.jump_p and pad.dev == "keys")
+	r = press(click(Vector2(400, 400))); ok("click claws, no thumb stick", r.atk_p and not pad.used and r.x == 0.0)
+	ok("right click pounces", press(click(Vector2(400, 400), MOUSE_BUTTON_RIGHT)).dash_p)
+	pad._input(click(pad.btn.menu[0])); game.step(S); ok("click pause", game.mode == "pause")
+	pad._input(click(game.menu_rect(0).get_center())); game.step(S); ok("click Resume", game.mode == "play")
+	var e := InputEventScreenTouch.new(); e.index = 0; e.pressed = true; e.position = pad.btn.jump[0]
+	r = press(e); ok("touch still jumps", r.jump_p and pad.used)
+	game.desktop = true
+	for m in ["title", "pause"]:
+		game.mode = m; game.saved = {v = 1}
+		var last: Rect2 = game.menu_rect(game.menu().size() - 1)
+		ok("%s menu fits" % m, last.end.y <= game.view.y, [last.end.y, game.view.y])
+
+func icon() -> void:   # writes icon.png, the tiger's head
+	var sv := SubViewport.new(); sv.size = Vector2i(512, 512); sv.transparent_bg = true
+	sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(sv)
+	var n := Node2D.new(); sv.add_child(n)
+	n.draw.connect(func():
+		var sb := StyleBoxFlat.new(); sb.bg_color = Color("24485a"); sb.set_corner_radius_all(100); sb.border_color = Color("07090e"); sb.set_border_width_all(10)
+		n.draw_style_box(sb, Rect2(12, 12, 488, 488))
+		n.draw_circle(Vector2(256, 256), 180, Color("8e101a")))
+	var b := Beast.new().setup("tiger"); b.only = "face"; b.jaw = 1.0; b.gore = 0.25
+	b.scale = Vector2.ONE * 13; b.position = Vector2(212, 262); sv.add_child(b)
+	for k in 5: await RenderingServer.frame_post_draw
+	sv.get_texture().get_image().save_png("res://icon.png")
+	print("ICON done")
+
 func looks() -> void:
 	RenderingServer.render_loop_enabled = false
 	var sets := [["fangs", "talons", "wolflegs", "wings"], ["jaws", "paws", "lionlegs", "hide", "tail"], ["mane", "frost", "dragonlegs", "fin", "leotail"]]
 	for n in 3:
-		fresh(sets[n]); game.zoom = 2.6; game.zoom_to = 2.6; cur = idle(); cur.any = false
+		fresh(sets[n]); game.zoom = 2.6; game.zoom_to = 2.6; cur = idle();
 		await game.wait(0.3); await snap("p%d" % n)
 		cur.jump = true; cur.jump_p = true; await game.wait(0.06); cur.jump_p = false; await game.wait(0.12); await snap("p%d_air" % n)
 	fresh(["fangs", "jaws", "talons", "paws", "wolflegs", "wings", "tail"]); game.mode = "body"; cur = idle()
@@ -320,3 +393,10 @@ func shots(area: int) -> void:
 				await snap("a%d_%d_kill" % [area + 1, n])
 				break
 	print("SHOTS done")
+	while game.mode == "kill": await game.wait(0.2)
+	if area == 0:   # wide screen, controller prompts, long menus
+		get_tree().root.size = Vector2i(1720, 720); game.pad.dev = "pad"; game.desktop = true
+		game.travel(0); game.cap_t = 0; game.card_t = 0; game.mode = "play"; await game.wait(0.5); print("pc ", game.mode, game.view, game.pad.btn.menu); await snap("pc_play")
+		game.mode = "pause"; await game.wait(0.1); await snap("pc_pause")
+		game.saved = {v = 1}; game.mode = "title"; await game.wait(0.1); await snap("pc_title")
+		game.gain("fangs", true); game.mode = "body"; await game.wait(0.1); await snap("pc_body")

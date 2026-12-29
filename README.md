@@ -4,12 +4,20 @@ A gory side-scrolling action game about apex predators. You are a white tiger. C
 
 Open the folder in Godot 4.8 and press Play.
 
-| | Touch | Keyboard |
-|---|---|---|
-| Move and aim | Left thumb | WASD or arrows |
-| Jump | Jump | Space |
-| Claw | Claw | J |
-| Pounce, once learned | Pounce | L or Shift |
-| Heal | Hold heal | H |
-| Body parts | Body | I or Tab |
-| Pause | Pause | Esc or P |
+| | Touch | Keyboard and mouse | Controller |
+|---|---|---|---|
+| Move and aim | Left thumb | WASD or arrows | Left stick or d-pad |
+| Jump | Jump | Space | A |
+| Claw | Claw | J or left click | X |
+| Pounce, once learned | Pounce | L, Shift or right click | B, RB or RT |
+| Heal | Hold heal | Hold H | Hold Y, LB or LT |
+| Body parts | Body | I or Tab | View |
+| Pause | Pause | Esc or P | Menu |
+
+F11 switches fullscreen on a computer.
+
+## Builds
+
+`tools/build.sh` makes zips for Windows, macOS, Linux and web in `build/`. It needs Godot 4.8 and its export templates.
+
+The macOS app is not notarised, so the first launch is blocked. Try to open it once, then choose Open Anyway in System Settings, Privacy & Security. Windows may show a SmartScreen warning: choose More info, then Run anyway.

@@ -26,6 +26,8 @@ var hanging: Array = []    # icicles still up
 var saved := {}
 var save_path := "user://apex.json"   # empty in tests
 var buzz := true
+var full := true
+var desktop := false
 var sure := false
 var sel := 0
 var card := ""
@@ -113,7 +115,7 @@ class Front extends Node2D:
 			for k in 3: draw_line(p + Vector2(-18 + k * 14, -20), p + Vector2(-8 + k * 14, 20), Color("ffd98a"), 6.0, true)
 		for s in lv.signs if game.mode == "play" and game.cap_t <= 0 else []:
 			var near := clampf(1.6 - absf(game.player.position.x - s[0].x) / 330.0, 0, 1)
-			if near > 0: draw_string(game.f_body, s[0] - Vector2(250, 0), s[1] if game.pad.used else s[2], HORIZONTAL_ALIGNMENT_CENTER, 500, 27, Color(0.92, 0.96, 0.95, near))
+			if near > 0: draw_string(game.f_body, s[0] - Vector2(250, 0), {"touch": s[1], "keys": s[2], "pad": s[s.size() - 1] if s.size() > 3 else s[2]}[game.pad.dev], HORIZONTAL_ALIGNMENT_CENTER, 500, 27, Color(0.92, 0.96, 0.95, near))
 		if lv.shut:
 			for a in lv.gates:
 				for k in 4: draw_line(Vector2((a[0] + 0.15 + k * 0.24) * 48, a[1] * 48), Vector2((a[0] + 0.1 + k * 0.26) * 48, (a[2] + 1) * 48 + 4), Color("cfc9b4"), 9.0, true)
@@ -224,12 +226,13 @@ class Hud extends Node2D:
 			var on: bool = k == game.sel and not game.pad.used
 			draw_rect(r, Color(0.45, 0.05, 0.09, 0.85) if k == 0 or on else Color(0.12, 0.15, 0.18, 0.88))
 			draw_rect(r, Color("ff3b46") if on else Color(1, 1, 1, 0.18), false, 2)
-			draw_string(game.f_body, r.position + Vector2(0, 47), m[k][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 33, Color.WHITE)
+			draw_string(game.f_body, Vector2(r.position.x, r.get_center().y + 11), m[k][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 33, Color.WHITE)
 
 # The body screen: one row per slot, one box per part.
 class Body extends Node2D:
 	var game
 	var icons := {}
+	var pick := "fangs"
 	func _ready() -> void:
 		for id in Parts.ALL:
 			var b := Beast.new().setup(Parts.ALL[id].from)
@@ -252,6 +255,22 @@ class Body extends Node2D:
 				out[id] = Rect2(x0 + n * w + 4, y0 + i * h + 4, w - 8, h - 8)
 				n += 1
 		return out
+	func steer(i: Dictionary) -> void:   # move the marker with keys or a controller
+		var d := Vector2(float(i.get("right", false)) - float(i.get("left", false)), float(i.get("down", false)) - float(i.get("up", false)))
+		var bs := boxes()
+		if d != Vector2.ZERO:
+			var from: Vector2 = bs[pick].get_center()
+			var best := INF
+			var to := pick
+			for id in bs:
+				var g: Vector2 = bs[id].get_center() - from
+				if g.dot(d) < 5: continue
+				var far := absf(g.dot(d)) + 3 * absf(g.dot(d.orthogonal()))
+				if far < best: best = far; to = id
+			pick = to
+			game.sfx.play("hit", -14, 2.0)
+		if i.get("ok", false) and pick in game.player.owned:
+			game.player.wear(pick); game.sfx.play("squelch", -4)
 	func shut() -> Rect2:
 		return Rect2(game.view.x - 160, 20, 140, 56)
 	func _process(_dt: float) -> void:
@@ -289,6 +308,7 @@ class Body extends Node2D:
 			var got: bool = id in game.player.owned
 			draw_rect(r, Color("5a1218") if on else Color(1, 1, 1, 0.08 if got else 0.03))
 			if on: draw_rect(r, Color("ff3b46"), false, 3)
+			if id == pick and not game.pad.used: draw_rect(r.grow(3), Color.WHITE, false, 3)
 			if not got:
 				draw_string(f, Vector2(r.position.x, r.get_center().y + 9), "Not found", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, Color(1, 1, 1, 0.28))
 				continue
@@ -322,7 +342,7 @@ func _ready() -> void:
 	var hl := CanvasLayer.new(); add_child(hl)
 	weather = Weather.new(); weather.game = self; hl.add_child(weather)
 	hud = Hud.new(); hud.game = self; hl.add_child(hud)
-	pad = Pad.new(); pad.game = self; pad.used = DisplayServer.is_touchscreen_available(); hl.add_child(pad)
+	pad = Pad.new(); pad.game = self; pad.dev = "touch" if DisplayServer.is_touchscreen_available() and not OS.has_feature("pc") else "keys"; Input.joy_connection_changed.connect(pad.gone); hl.add_child(pad)
 	body = Body.new(); body.game = self; hl.add_child(body)
 	get_tree().root.size_changed.connect(relayout)
 	relayout()
@@ -330,7 +350,10 @@ func _ready() -> void:
 	if a.size() > 0: save_path = ""
 	saved = read_save() if save_path != "" else {}
 	if not saved.is_empty():
-		sfx.switch(saved.get("sound", true)); buzz = saved.get("buzz", true)
+		sfx.switch(saved.get("sound", true)); buzz = saved.get("buzz", true); full = saved.get("full", true)
+	desktop = OS.has_feature("pc") and save_path != ""
+	set_full(full)
+	if desktop: get_tree().root.min_size = Vector2i(640, 360)
 	restart()
 	mode = "title"
 	if a.size() > 0 and ResourceLoader.exists("res://test.gd"):
@@ -398,7 +421,7 @@ func populate() -> void:
 
 func save_game() -> void:
 	var d := {v = 1, area = cp_area, den = den, owned = player.owned, worn = player.worn, dash = player.can_dash, max_hp = player.max_hp,
-		felled = felled, hearts = got_hearts, clock = clock, kills = kills, deaths = deaths, luck = luck, sound = sfx.on, buzz = buzz}
+		felled = felled, hearts = got_hearts, clock = clock, kills = kills, deaths = deaths, luck = luck, sound = sfx.on, buzz = buzz, full = full}
 	saved = d
 	if save_path == "": return
 	var t := JSON.stringify(d)
@@ -440,16 +463,28 @@ func menu() -> Array:   # [id, label]
 		"title":
 			var m := [["new", "Tap again to erase your hunt" if sure else "New hunt"], snd]
 			if not saved.is_empty(): m.push_front(["continue", "Continue"])
+			if desktop: m.append_array([["full", full_label()], ["exit", "Quit"]])
 			return m
-		"pause": return [["resume", "Resume"], snd, ["buzz", "Vibration: %s" % ("on" if buzz else "off")], ["den", "Return to den"], ["quit", "Save and quit to title"]]
+		"pause":
+			var m := [["resume", "Resume"], snd, ["buzz", "Vibration: %s" % ("on" if buzz else "off")], ["den", "Return to den"], ["quit", "Save and quit to title"]]
+			if desktop: m.insert(3, ["full", full_label()])
+			return m
 		"dead": return [["den", "Wake in your den"], ["quit", "Quit to title"]]
 		"won": return [["resume", "Keep hunting"], ["quit", "Quit to title"]]
 	return []
 
+func full_label() -> String:
+	return "Fullscreen: %s" % ("on" if full else "off")
+
+func set_full(v: bool) -> void:
+	full = v
+	if desktop and save_path != "": get_tree().root.mode = Window.MODE_FULLSCREEN if v else Window.MODE_WINDOWED
+
 func menu_rect(k: int) -> Rect2:
 	var top := view.y * (0.55 if mode != "pause" else 0.27)
 	if view.y > view.x: top = view.y * (0.52 if mode != "pause" else 0.3)
-	return Rect2(view.x / 2 - 240, top + k * 84, 480, 72)
+	var gap := minf(84, (view.y - top - 12) / menu().size())   # squeeze long menus onto short screens
+	return Rect2(view.x / 2 - 240, top + k * gap, 480, gap - 10)
 
 func choose(id: String) -> void:
 	sfx.play("hit", -8, 1.5)
@@ -465,17 +500,29 @@ func choose(id: String) -> void:
 		"den": respawn()
 		"sound": sfx.switch(not sfx.on); if not saved.is_empty(): save_game()
 		"buzz": buzz = not buzz; save_game()
+		"full":
+			set_full(not full)
+			if not saved.is_empty(): save_game()
+			return
+		"exit": get_tree().quit()
 		"quit": save_game(); respawn(); card_t = 0; mode = "title"
 	sel = 0
 
 func rumble(ms: int) -> void:
-	if buzz and pad.used and save_path != "": Input.vibrate_handheld(ms)
+	if not buzz or save_path == "": return
+	if pad.used: Input.vibrate_handheld(ms)
+	elif pad.dev == "pad": Input.start_joy_vibration(pad.joy, 0.35, minf(1, ms / 120.0), ms / 1000.0 + 0.05)
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and pad: pad.let_go()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not saved.is_empty() and mode in ["play", "pause", "body", "won"]: save_game()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and mode == "play" and save_path != "" and not bot.is_valid(): mode = "pause"
 
 func base_zoom() -> float:
 	return 0.92 if view.y > view.x else 1.12
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if desktop and e.pressed and not e.echo and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)): choose("full")
 
 func _physics_process(dt: float) -> void:
 	step(dt)
@@ -489,7 +536,7 @@ func step(dt: float) -> void:
 	if mode != "title": sfx.music("hunt" if boss and is_instance_valid(boss) and boss.awake else str(level.idx))
 	if mode in ["title", "pause", "dead", "won"]:
 		var m := menu()
-		if i.get("menu", false) and mode == "pause": mode = "play"
+		if (i.get("menu", false) or i.get("back", false)) and mode == "pause": mode = "play"
 		elif mode in ["title", "pause"] or cap_t < -0.6:   # a beat before death can be tapped away
 			if i.get("up", false): sel = posmod(sel - 1, m.size())
 			if i.get("down", false): sel = posmod(sel + 1, m.size())
@@ -500,14 +547,15 @@ func step(dt: float) -> void:
 		if mode == "pause": return
 	elif mode == "play" and i.get("menu", false): mode = "pause"; sel = 0
 	elif mode == "body":
-		if i.get("body", false) or body.shut().has_point(i.get("spot", Vector2.INF)): mode = "play"
+		if i.get("body", false) or i.get("menu", false) or i.get("back", false) or body.shut().has_point(i.get("spot", Vector2.INF)): mode = "play"
 		else:
+			body.steer(i)
 			var bs := body.boxes()
 			for id in bs:
 				if bs[id].has_point(i.get("spot", Vector2.INF)) and id in player.owned:
 					player.wear(id); sfx.play("squelch", -4)
 		return
-	elif i.get("body", false) and mode == "play" and player.owned.size() > 0: mode = "body"
+	elif i.get("body", false) and mode == "play" and player.owned.size() > 0: mode = "body"; body.pick = player.owned[-1]
 	elif frozen > 0: frozen -= dt
 	elif mode == "play":
 		clock += dt
@@ -571,7 +619,7 @@ func _places() -> void:
 		travel(level.idx - 1, true); return
 	if level.shrine != null and not player.can_dash and player.position.distance_to(level.shrine) < 62:
 		player.can_dash = true
-		hint = "You learned to POUNCE. %s, even in mid-air" % ("Tap Pounce" if pad.used else "Press L or Shift"); hint_t = 5
+		hint = "You learned to POUNCE. %s, even in mid-air" % pad.word("dash"); hint_t = 5
 		sfx.play("roar"); shake = 8; red = 0.5
 		fx.dust(level.shrine - Vector2(0, 40), 40, Color("ffd98a"), 380)
 		save_game()
@@ -800,7 +848,7 @@ func gain(id: String, quiet := false) -> void:
 	player.owned.append(id)
 	if not player.worn.has(p.slot): player.wear(id)
 	if quiet: return
-	hint = "%s. %s%s" % [p.name.to_upper(), p.does, "" if player.has(id) else (". Tap Body to wear" if pad.used else ". Press I to wear")]
+	hint = "%s. %s%s" % [p.name.to_upper(), p.does, "" if player.has(id) else ". %s to wear" % pad.word("body")]
 	hint_t = 4.5
 	save_game()
 	sfx.play("squelch", 2); sfx.play("heal")
