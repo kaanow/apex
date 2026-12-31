@@ -9,6 +9,7 @@ var pad: Pad
 var world: Node2D
 var hud: Hud
 var body: Body
+var help: Help
 var water: Water
 var weather: Weather
 var actors: Node2D
@@ -228,6 +229,59 @@ class Hud extends Node2D:
 			draw_rect(r, Color("ff3b46") if on else Color(1, 1, 1, 0.18), false, 2)
 			draw_string(game.f_body, Vector2(r.position.x, r.get_center().y + 11), m[k][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 33, Color.WHITE)
 
+# The help screen: every move, worded for whatever was used last.
+class Help extends Node2D:
+	var game
+	var from := "title"   # where to go back to, and which menu line was marked
+	var sel := 0
+	var foot := 0.0       # where the last line ended
+	func rows() -> Array:   # [move, how]
+		var n: int = ["touch", "keys", "pad"].find(game.pad.dev)
+		var pl: Player = game.player
+		var all := [
+			["Run", "Slide your left thumb", "A / D or the arrow keys", "Left stick or d-pad"],
+			["Jump", "The Jump button. Hold it to go higher", "Space. Hold it to go higher", "A. Hold it to go higher"],
+			["Climb", "Jump off a wall while sliding down it"],
+			["Claw", "The Claw button", "J or left click", "X"],
+			["Claw up", "Hold your thumb up and tap Claw", "Hold W and press J or click", "Hold up and press X"],
+			["Claw down", "In the air, %s. You bounce off hits" % game.pad.word("dive")],
+			["Pounce", "The Pounce button", "L, Shift or right click", "B, RB or RT"] if pl.can_dash else ["Pounce", "Not learned yet"],
+			["Heal", "Hold Heal on the ground. Costs a third of your blood", "Hold H on the ground. Costs a third of your blood", "Hold Y on the ground. Costs a third of your blood"],
+			["Finish", "Claw a big animal again once it staggers"],
+			["Drop down", "On a wooden ledge, aim down and jump"],
+			["Swim", "Each jump is a stroke. Aim down to dive"],
+			["Body parts", "Tap Body to change what you wear", "I or Tab to change what you wear", "View to change what you wear"] if pl.owned.size() > 0 else ["Body parts", "Torn from your kills. Wear them for new abilities"],
+			["Pause", "The button at the top right", "Esc or P", "Menu"]]
+		if pl.has("talons"): all[5][1] += ". Eagle Talons hit for 3"
+		if pl.has("wings"): all[1] = ["Jump", all[1][n + 1] + ". Again in the air for a wingbeat"]
+		if game.desktop: all.append(["Fullscreen", "F11, or the menu"])
+		return all.map(func(r): return [r[0], r[1] if r.size() == 2 else r[n + 1]])
+	func _process(_dt: float) -> void:
+		visible = game.mode == "help"
+		if visible: queue_redraw()
+	func _draw() -> void:
+		var v: Vector2 = game.view
+		var f: Font = game.f_body
+		draw_rect(Rect2(Vector2.ZERO, v), Color(0.03, 0.04, 0.06, 0.99))
+		draw_string(game.f_head, Vector2(28, 64), "HOW TO PLAY", HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color("d3131f"))
+		var s: Rect2 = game.body.shut()
+		draw_rect(s, Color(1, 1, 1, 0.12))
+		draw_string(f, s.position + Vector2(0, 38), "Close", HORIZONTAL_ALIGNMENT_CENTER, s.size.x, 30, Color.WHITE)
+		var tall := v.y > v.x
+		var x := 28.0 if tall else maxf(28, v.x / 2 - 560)
+		var w := v.x - 2 * x - 180
+		var rs := rows()
+		var hs := rs.map(func(r): return f.get_multiline_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, w, 28).y)
+		var y := 150.0 if tall else 96.0
+		var gap := minf(26, (v.y - y - 14 - hs.reduce(func(a, b): return a + b)) / rs.size())
+		for k in rs.size():
+			if k % 2 == 0: draw_rect(Rect2(x - 12, y, v.x - 2 * x + 24, hs[k] + gap), Color(1, 1, 1, 0.05))
+			var base := y + gap / 2 + f.get_ascent(28)
+			draw_string(f, Vector2(x, base), rs[k][0], HORIZONTAL_ALIGNMENT_LEFT, 170, 28, Color("9fb8bd"))
+			draw_multiline_string(f, Vector2(x + 180, base), rs[k][1], HORIZONTAL_ALIGNMENT_LEFT, w, 28, -1, Color.WHITE)
+			y += hs[k] + gap
+		foot = y
+
 # The body screen: one row per slot, one box per part.
 class Body extends Node2D:
 	var game
@@ -344,6 +398,7 @@ func _ready() -> void:
 	hud = Hud.new(); hud.game = self; hl.add_child(hud)
 	pad = Pad.new(); pad.game = self; pad.dev = "touch" if DisplayServer.is_touchscreen_available() and not OS.has_feature("pc") else "keys"; Input.joy_connection_changed.connect(pad.gone); hl.add_child(pad)
 	body = Body.new(); body.game = self; hl.add_child(body)
+	help = Help.new(); help.game = self; hl.add_child(help)
 	get_tree().root.size_changed.connect(relayout)
 	relayout()
 	var a := OS.get_cmdline_user_args()
@@ -462,12 +517,13 @@ func menu() -> Array:   # [id, label]
 	match mode:
 		"title":
 			var m := [["new", "Tap again to erase your hunt" if sure else "New hunt"], snd]
+			m.append(["help", "How to play"])
 			if not saved.is_empty(): m.push_front(["continue", "Continue"])
 			if desktop: m.append_array([["full", full_label()], ["exit", "Quit"]])
 			return m
 		"pause":
-			var m := [["resume", "Resume"], snd, ["buzz", "Vibration: %s" % ("on" if buzz else "off")], ["den", "Return to den"], ["quit", "Save and quit to title"]]
-			if desktop: m.insert(3, ["full", full_label()])
+			var m := [["resume", "Resume"], ["help", "How to play"], snd, ["buzz", "Vibration: %s" % ("on" if buzz else "off")], ["den", "Return to den"], ["quit", "Save and quit to title"]]
+			if desktop: m.insert(4, ["full", full_label()])
 			return m
 		"dead": return [["den", "Wake in your den"], ["quit", "Quit to title"]]
 		"won": return [["resume", "Keep hunting"], ["quit", "Quit to title"]]
@@ -497,6 +553,7 @@ func choose(id: String) -> void:
 			player.owned = []; player.worn = {}; player.art.graft = player.worn; luck = 0
 			restart(); save_game()
 		"resume": mode = "play"
+		"help": help.from = mode; help.sel = sel; mode = "help"; return
 		"den": respawn()
 		"sound": sfx.switch(not sfx.on); if not saved.is_empty(): save_game()
 		"buzz": buzz = not buzz; save_game()
@@ -515,7 +572,7 @@ func rumble(ms: int) -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and pad: pad.let_go()
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and not saved.is_empty() and mode in ["play", "pause", "body", "won"]: save_game()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not saved.is_empty() and (mode in ["play", "pause", "body", "won"] or (mode == "help" and help.from == "pause")): save_game()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and mode == "play" and save_path != "" and not bot.is_valid(): mode = "pause"
 
 func base_zoom() -> float:
@@ -544,8 +601,11 @@ func step(dt: float) -> void:
 			else:
 				for k in m.size():
 					if menu_rect(k).has_point(i.get("spot", Vector2.INF)): choose(m[k][0]); break
-		if mode == "pause": return
+		if mode in ["pause", "help"]: return
 	elif mode == "play" and i.get("menu", false): mode = "pause"; sel = 0
+	elif mode == "help":
+		if i.get("ok", false) or i.get("menu", false) or i.get("back", false) or body.shut().has_point(i.get("spot", Vector2.INF)): mode = help.from; sel = help.sel
+		return
 	elif mode == "body":
 		if i.get("body", false) or i.get("menu", false) or i.get("back", false) or body.shut().has_point(i.get("spot", Vector2.INF)): mode = "play"
 		else:
@@ -848,7 +908,7 @@ func gain(id: String, quiet := false) -> void:
 	player.owned.append(id)
 	if not player.worn.has(p.slot): player.wear(id)
 	if quiet: return
-	hint = "%s. %s%s" % [p.name.to_upper(), p.does, "" if player.has(id) else ". %s to wear" % pad.word("body")]
+	hint = "%s. %s%s" % [p.name.to_upper(), "In the air, %s to hit for 3" % pad.word("dive") if id == "talons" else p.does, "" if player.has(id) else ". %s to wear" % pad.word("body")]
 	hint_t = 4.5
 	save_game()
 	sfx.play("squelch", 2); sfx.play("heal")

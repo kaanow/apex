@@ -12,6 +12,7 @@ func _ready() -> void:
 	if what.begins_with("reach"): reach(area)
 	elif what == "saving": saving()
 	elif what == "input": input()
+	elif what == "turns": turns()
 	elif what == "icon": await icon()
 	elif "--parts" in args: parts()
 	elif "--looks" in args:
@@ -239,7 +240,7 @@ func input() -> void:
 	press(push(JOY_AXIS_LEFT_X, 0.0)); ok("stick aims up", press(push(JOY_AXIS_LEFT_Y, -0.9)).y == -1.0); press(push(JOY_AXIS_LEFT_Y, 0.0))
 	ok("d-pad runs", press(joy(JOY_BUTTON_DPAD_RIGHT)).x == 1.0); press(joy(JOY_BUTTON_DPAD_RIGHT, false))
 	pad._input(joy(JOY_BUTTON_START)); game.step(S); ok("Menu pauses", game.mode == "pause")
-	pad._input(joy(JOY_BUTTON_DPAD_DOWN)); game.step(S); ok("d-pad moves in menus", game.sel == 1)
+	pad._input(joy(JOY_BUTTON_DPAD_DOWN)); game.step(S); ok("d-pad moves in menus", game.sel == 1 and game.menu()[1][0] == "help")
 	pad._input(joy(JOY_BUTTON_B)); game.step(S); ok("B goes back", game.mode == "play")
 	pad._input(joy(JOY_BUTTON_START)); game.step(S); pad._input(joy(JOY_BUTTON_A)); game.step(S); ok("A picks Resume", game.mode == "play")
 	pad._input(joy(JOY_BUTTON_BACK)); game.step(S); ok("View opens the body screen", game.mode == "body" and game.body.pick == "jaws")
@@ -255,11 +256,34 @@ func input() -> void:
 	pad._input(click(game.menu_rect(0).get_center())); game.step(S); ok("click Resume", game.mode == "play")
 	var e := InputEventScreenTouch.new(); e.index = 0; e.pressed = true; e.position = pad.btn.jump[0]
 	r = press(e); ok("touch still jumps", r.jump_p and pad.used)
+	game.mode = "pause"; game.choose("help"); ok("help opens", game.mode == "help" and game.help.rows()[5][1].contains("tap Claw"))
+	pad._input(joy(JOY_BUTTON_B)); game.step(S); ok("B closes help", game.mode == "pause"); game.mode = "title"; game.choose("help")
+	pad._input(tap(KEY_ESCAPE)); game.step(S); ok("Esc closes help, back to the title", game.mode == "title")
 	game.desktop = true
 	for m in ["title", "pause"]:
 		game.mode = m; game.saved = {v = 1}
 		var last: Rect2 = game.menu_rect(game.menu().size() - 1)
 		ok("%s menu fits" % m, last.end.y <= game.view.y, [last.end.y, game.view.y])
+
+# Jumps to the far side of each animal: it must hold its back turned for a moment, then face the player.
+func turns() -> void:
+	for kind in Enemy.TURN:
+		if kind == "shark": continue
+		var e := fresh([], kind, 100.0, 60)
+		var pl: Player = game.player
+		e.awake = true; e.st = "idle"; e.cd = 0; e.face = -1.0
+		pl.position.x = e.position.x + e.hw + 60
+		var n := [0, 0, 0, 0]   # frames until it faces round, attacks begun before that, clawed from behind
+		drive(120, func(k):
+			pl.inv = 1.0; cur.atk_p = k == 2; if k == 0: pl.face = -1
+			if e.face > 0: n[3] = 1
+			if n[3] == 0 and n[1] == 0:
+				n[0] = k
+				if e.st != "idle": n[1] = 1
+				if e.hp < 60: n[2] = 1)
+		ok("%s turns" % kind, n[3] == 1 and absf(n[0] * S - Enemy.TURN[kind]) < 0.12 and n[1] == 0 and n[2] == 1, [n, n[0] * S])
+	var e := fresh([], "shark", 0.0, 60)
+	e.face = -1.0; ok("shark turns", e.turn_to(100, 0.2) and not e.turn_to(100, 0.2) and e.face > 0)
 
 func icon() -> void:   # writes icon.png, the tiger's head
 	var sv := SubViewport.new(); sv.size = Vector2i(512, 512); sv.transparent_bg = true
@@ -285,7 +309,10 @@ func looks() -> void:
 		cur.jump = true; cur.jump_p = true; await game.wait(0.06); cur.jump_p = false; await game.wait(0.12); await snap("p%d_air" % n)
 	fresh(["fangs", "jaws", "talons", "paws", "wolflegs", "wings", "tail"]); game.mode = "body"; cur = idle()
 	await game.wait(0.2); await snap("menu")
-	get_tree().root.size = Vector2i(560, 1100); await game.wait(0.4); await snap("menu_tall")
+	game.desktop = true; game.pad.dev = "keys"; game.player.can_dash = true; game.mode = "help"; await game.wait(0.1); await snap("help_keys")
+	game.pad.dev = "pad"; await game.wait(0.1); await snap("help_pad"); game.desktop = false; game.pad.dev = "touch"; await game.wait(0.1); await snap("help_touch")
+	game.mode = "body"
+	get_tree().root.size = Vector2i(560, 1100); await game.wait(0.4); await snap("menu_tall"); game.mode = "help"; await game.wait(0.1); await snap("help_tall"); game.mode = "body"
 	get_tree().root.size = Vector2i(1280, 720); await game.wait(0.3)
 	fresh([]); game.luck = 1.0; game.drop_part("eagle", game.player.position + Vector2(130, 0)); await game.wait(0.8); await snap("loot")
 

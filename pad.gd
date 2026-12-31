@@ -128,7 +128,7 @@ func read() -> Dictionary:
 
 # The word for a control on whatever was used last.
 func word(k: String) -> String:
-	return {"touch": {"dash": "Tap Pounce", "body": "Tap Body"}, "keys": {"dash": "Press L or Shift", "body": "Press I"}, "pad": {"dash": "Press B or RT", "body": "Press View"}}[dev][k]
+	return {"touch": {"dash": "Tap Pounce", "body": "Tap Body", "dive": "hold your left thumb down and tap Claw"}, "keys": {"dash": "Press L or Shift", "body": "Press I", "dive": "hold S and press J or click"}, "pad": {"dash": "Press B or RT", "body": "Press View", "dive": "hold down and press X"}}[dev][k]
 
 func _draw() -> void:
 	if game.mode not in ["play", "kill"]: return

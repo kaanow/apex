@@ -7,7 +7,7 @@ const ALL := {
 	"fangs": {name = "Wolf Fangs", from = "wolf", slot = "head", does = "Wounds bleed for 1 extra damage", icon = "head"},
 	"jaws": {name = "Croc Jaws", from = "croc", slot = "head", does = "Every third hit bites for 3", icon = "head"},
 	"mane": {name = "Lion Mane", from = "lion", slot = "head", does = "More blood per hit. Finishers heal 2", icon = "head"},
-	"talons": {name = "Eagle Talons", from = "eagle", slot = "claws", does = "Downward claws hit for 3", icon = "leg"},
+	"talons": {name = "Eagle Talons", from = "eagle", slot = "claws", does = "In the air, aim down and claw to hit for 3", icon = "leg"},
 	"paws": {name = "Bear Paws", from = "bear", slot = "claws", does = "Hit for 2, reach further, swing slower", icon = "leg"},
 	"wolflegs": {name = "Wolf Legs", from = "wolf", slot = "legs", does = "Run faster", icon = "leg"},
 	"lionlegs": {name = "Lion Legs", from = "lion", slot = "legs", does = "Jump higher", icon = "leg"},

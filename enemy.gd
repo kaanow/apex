@@ -1,5 +1,7 @@
 class_name Enemy extends Node2D
 const HP := {"wolf": 3, "eagle": 2, "croc": 6, "lion": 8, "bear": 62, "polar": 24, "komodo": 5, "shark": 4, "leopard": 5}
+# Seconds to come about when the player gets behind it. It cannot attack until it has.
+const TURN := {"wolf": 0.45, "eagle": 0.35, "croc": 0.8, "lion": 0.55, "bear": 0.4, "polar": 0.35, "komodo": 0.75, "shark": 0.35, "leopard": 0.35}
 var game
 var kind := ""
 var vel := Vector2.ZERO
@@ -18,6 +20,8 @@ var move := ""
 var strike := Rect2()    # active claw or bite area
 var stag := 0.0          # staggered: open to an execution
 var last := ""
+var turn := 0.0          # how long it has been turning around
+var slim := 1.0          # drawn narrower halfway through a turn
 var awake := false
 var boss := false
 var size := 1.0
@@ -49,7 +53,15 @@ func big() -> bool:
 	return kind in ["croc", "lion", "bear", "polar"] or size > 1
 
 func go(s: String, t: float) -> void:
-	st = s; tm = t
+	st = s; tm = t; turn = 0
+
+func turn_to(x: float, dt: float) -> bool:   # true while it is still facing the wrong way
+	if absf(x) < 12: return false
+	if signf(x) == face: turn = 0; return false
+	turn += dt
+	if turn < TURN[kind]: return true
+	turn = 0; face = signf(x)
+	return false
 
 func step(dt: float) -> void:
 	var pl: Player = game.player
@@ -75,7 +87,8 @@ func step(dt: float) -> void:
 		if boss: _bear(dt, d)
 		else: _hunter(dt, d)
 		game.level.slide(self, dt)
-	art.scale = Vector2(face, 1) * size
+	slim = move_toward(slim, 0.3 if turn > TURN[kind] - 0.1 else 1.0, dt * 7)
+	art.scale = Vector2(face * slim, 1) * size
 	art.modulate = Color(0.65, 0.85, 1.25) if chill > 0 else Color.WHITE
 	art.air = not floor_ and kind != "eagle"
 	art.vy = vel.y
@@ -94,9 +107,9 @@ func _hunter(dt: float, d: Vector2) -> void:
 		"idle":
 			art.crouch = move_toward(art.crouch, 0, dt * 5); art.jaw = move_toward(art.jaw, 0.1, dt * 4)
 			if see:
-				face = signf(d.x) if absf(d.x) > 12 else face
-				vel.x = 0.0 if ledge_ahead() or absf(d.x) < hw else face * spd
-				if cd <= 0 and absf(d.x) < {"croc": 230, "komodo": 400}.get(kind, 270):
+				var about := turn_to(d.x, dt)
+				vel.x = 0.0 if about or ledge_ahead() or absf(d.x) < hw else face * spd
+				if not about and cd <= 0 and absf(d.x) < {"croc": 230, "komodo": 400}.get(kind, 270):
 					move = "leap"
 					if kind == "lion" and absf(d.x) < 135: move = "swipe"
 					elif kind == "croc" or (kind == "komodo" and absf(d.x) < 170): move = "snap"
@@ -104,6 +117,7 @@ func _hunter(dt: float, d: Vector2) -> void:
 					go("wind", {"wolf": 0.45, "croc": 0.55, "lion": 0.42, "komodo": 0.6, "leopard": 0.3}[kind])
 					game.sfx.play("growl", -5, 1.3 if kind == "wolf" else 0.9)
 			else:
+				turn = 0
 				vel.x = face * spd * 0.4
 				if wall != 0 or ledge_ahead(): face *= -1; vel.x = 0
 		"wind":
@@ -126,7 +140,7 @@ func _hunter(dt: float, d: Vector2) -> void:
 			if tm <= 0 or (move == "leap" and floor_ and tm < 0.8):
 				vel.x *= 0.2
 				go("rest", {"wolf": 0.5, "croc": 0.85, "lion": 0.55, "komodo": 0.9, "leopard": 0.35}[kind])
-				if kind == "leopard" and last != "leap" and absf(d.x) < 330: last = "leap"; face = signf(d.x); go("wind", 0.22)   # a second spring
+				if kind == "leopard" and last != "leap" and absf(d.x) < 330 and signf(d.x) == face: last = "leap"; go("wind", 0.22)   # a second spring
 				else: last = ""
 		"rest":
 			vel.x = move_toward(vel.x, 0, 1500 * dt); art.jaw = 0.25
@@ -139,8 +153,8 @@ func _eagle(dt: float, d: Vector2) -> void:
 			var want := home + Vector2(sin(art.t * 0.9) * 90, sin(art.t * 2.1) * 14)
 			if d.length() < 430: want = Vector2(clampf(game.player.position.x - signf(d.x) * 170, home.x - 260, home.x + 260), game.player.position.y - 190)
 			vel = vel.move_toward((want - position).limit_length(100) * 1.9, 900 * dt)
-			if absf(d.x) > 8: face = signf(d.x)
-			if d.length() < 380 and cd <= 0: go("wind", 0.4); game.sfx.play("growl", -8, 2.6)
+			var about := turn_to(d.x, dt)
+			if d.length() < 380 and cd <= 0 and not about: go("wind", 0.4); game.sfx.play("growl", -8, 2.6)
 		"wind":
 			vel = vel.move_toward(Vector2(-face * 40, -90), 900 * dt)
 			if tm <= 0: vel = (d - Vector2(0, 18)).normalized() * 560; go("act", 0.62)
@@ -154,12 +168,12 @@ func _shark(dt: float, d: Vector2) -> void:
 	var near: bool = absf(game.player.position.x - pool.get_center().x) < pool.size.x / 2 + 150 and absf(d.y) < 420
 	match st:
 		"idle":
+			var about := near and turn_to(d.x, dt)
 			var want := Vector2(face * 110, sin(art.t * 1.3) * 25)
 			if near:
-				if absf(d.x) > 14: face = signf(d.x)
-				want = Vector2(clampf(d.x * 2, -260, 260), clampf((maxf(game.player.position.y, pool.position.y + 80) - position.y) * 2, -200, 200))
+				want = Vector2(0.0 if about else clampf(d.x * 2, -260, 260), clampf((maxf(game.player.position.y, pool.position.y + 80) - position.y) * 2, -200, 200))
 			vel = vel.move_toward(want, 700 * dt)
-			if cd <= 0 and near and absf(d.x) < 190:
+			if cd <= 0 and near and not about and absf(d.x) < 190:
 				if game.player.wet: go("wind", 0.35)
 				elif game.player.position.y < pool.position.y + 20: go("wind", 0.5)
 				game.fx.dust(Vector2(position.x, pool.position.y), 8, Color("cfe6ea"), 170)
@@ -188,10 +202,10 @@ func _bear(dt: float, d: Vector2) -> void:
 	var q := 0.72 if fury else 1.0
 	match st:
 		"idle":
-			face = signf(d.x) if absf(d.x) > 20 else face
-			vel.x = face * 95 if absf(d.x) > 165 else 0.0
+			var about := turn_to(d.x, dt)
+			vel.x = face * 95 if absf(d.x) > 165 and not about else 0.0
 			art.crouch = move_toward(art.crouch, 0, dt * 4); art.jaw = 0.15
-			if cd <= 0:
+			if cd <= 0 and not about:
 				var opts := ["swipe", "swipe", "slam"] if absf(d.x) < 200 else ["charge", "slam", "charge"]
 				if last == "charge": opts = ["slam", "swipe"] if absf(d.x) < 260 else ["slam"]
 				if fury and last != "roar" and randf() < 0.28: opts = ["roar"]

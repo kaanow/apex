@@ -1,4 +1,4 @@
-# usage: tools/check.sh "reach1 reach2 reach3 reach4 parts saving input boss3 boss4", then "shots1 shots2 shots3 shots4 looks"
+# usage: tools/check.sh "reach1 reach2 reach3 reach4 parts saving input turns boss3 boss4", then "shots1 shots2 shots3 shots4 looks"
 cd "$(dirname "$0")/.." && mkdir -p out && touch out/.gdignore
 c=$(timeout 40 godot --headless --path . --quit-after 5 2>&1 | grep -E 'ERROR|at:' | head -${2:-16})
 [ -n "$c" ] && { echo "$c"; exit 1; }
