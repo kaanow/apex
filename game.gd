@@ -254,7 +254,7 @@ class Help extends Node2D:
 			["Pause", "The button at the top right", "Esc or P", "Menu"]]
 		if pl.has("talons"): all[5][1] += ". Eagle Talons hit for 3"
 		if pl.has("wings"): all[1] = ["Jump", all[1][n + 1] + ". Again in the air for a wingbeat"]
-		if game.desktop: all.append(["Fullscreen", "F11, or the menu"])
+		if game.desktop: all.append(["Fullscreen", "Ctrl+Cmd+F, or the menu" if OS.has_feature("macos") else "F11, or the menu"])
 		return all.map(func(r): return [r[0], r[1] if r.size() == 2 else r[n + 1]])
 	func _process(_dt: float) -> void:
 		visible = game.mode == "help"
@@ -407,8 +407,14 @@ func _ready() -> void:
 	if not saved.is_empty():
 		sfx.switch(saved.get("sound", true)); buzz = saved.get("buzz", true); full = saved.get("full", true)
 	desktop = OS.has_feature("pc") and save_path != ""
+	if desktop:   # sizes are in real pixels, so a sharp screen needs more of them
+		var k := maxf(1, DisplayServer.screen_get_scale())
+		var most := Vector2(DisplayServer.screen_get_usable_rect().size) * 0.9
+		var w := get_tree().root
+		w.min_size = Vector2i(Vector2(640, 360) * k)
+		w.size = Vector2i(Vector2(1280, 720) * minf(k, minf(most.x / 1280, most.y / 720)))
+		w.move_to_center()
 	set_full(full)
-	if desktop: get_tree().root.min_size = Vector2i(640, 360)
 	restart()
 	mode = "title"
 	if a.size() > 0 and ResourceLoader.exists("res://test.gd"):
@@ -579,7 +585,7 @@ func base_zoom() -> float:
 	return 0.92 if view.y > view.x else 1.12
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if desktop and e.pressed and not e.echo and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)): choose("full")
+	if desktop and e.pressed and not e.echo and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed) or (e.keycode == KEY_F and e.ctrl_pressed and e.meta_pressed)): choose("full")
 
 func _physics_process(dt: float) -> void:
 	step(dt)
@@ -643,6 +649,8 @@ func step(dt: float) -> void:
 	world.position = mid - c * zoom + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
 
 func _process(_dt: float) -> void:
+	if desktop and get_tree().root.mode != Window.MODE_MINIMIZED:   # the system can change it too
+		full = get_tree().root.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 	for n in [hud, pad, water, weather, world.get_node("Front"), get_child(0).get_child(0)]: n.queue_redraw()
 
 func say(s: String, t := 1.7) -> void:

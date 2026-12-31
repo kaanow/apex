@@ -14,7 +14,7 @@ Open the folder in Godot 4.8 and press Play.
 | Body parts | Body | I or Tab | View |
 | Pause | Pause | Esc or P | Menu |
 
-F11 switches fullscreen on a computer.
+F11 or Alt+Enter switches fullscreen on a computer. On a Mac use Ctrl+Cmd+F, because macOS keeps F11 for Show Desktop. The menu lists every move under How to play.
 
 ## Builds
 

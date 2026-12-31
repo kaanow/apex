@@ -250,6 +250,7 @@ func input() -> void:
 	pad._input(joy(JOY_BUTTON_B)); game.step(S); ok("B closes it", game.mode == "play")
 	pad.gone(0, false); ok("unplugging pauses", game.mode == "pause" and pad.dev == "keys"); game.mode = "play"
 	r = press(tap(KEY_SPACE)); ok("Space jumps", r.jump_p and pad.dev == "keys")
+	var alt: InputEventKey = tap(KEY_ENTER); alt.keycode = KEY_ENTER; alt.alt_pressed = true; ok("Alt+Enter picks nothing", not press(alt).ok); ok("Enter does", press(tap(KEY_ENTER)).ok)
 	r = press(click(Vector2(400, 400))); ok("click claws, no thumb stick", r.atk_p and not pad.used and r.x == 0.0)
 	ok("right click pounces", press(click(Vector2(400, 400), MOUSE_BUTTON_RIGHT)).dash_p)
 	pad._input(click(pad.btn.menu[0])); game.step(S); ok("click pause", game.mode == "pause")

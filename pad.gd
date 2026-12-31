@@ -64,6 +64,7 @@ func _input(e: InputEvent) -> void:
 			elif e.button_index == MOUSE_BUTTON_RIGHT: tapped["dash"] = true
 	elif e is InputEventKey and e.pressed and not e.echo:
 		dev = "keys"
+		if e.alt_pressed and e.keycode == KEY_ENTER: return   # fullscreen, see game.gd
 		for k in KEYS:
 			if e.physical_keycode in KEYS[k]: tapped[k] = true
 	elif e is InputEventJoypadButton:
