@@ -51,19 +51,22 @@ static func _biped(b: Beast) -> void:
 	var hip := Vector2(-L * 0.12, -H + b.crouch * H * 0.35 + sin(b.ph * 2) * 2 * b.run)
 	var cs := chest(b)
 	var nk := throat(b)
-	var rc: Color = Color(worn_col(g.get("legs", ""), c))
-	var fc: Color = Color(worn_col(g.get("claws", ""), c))
+	var rc := worn_col(b.top("legs"), c)
+	var fc := worn_col(b.top("claws"), c)
+	var rc2 := worn_col(b.under("legs"), c)   # with two parts on a slot, the far limb wears the older one
+	var fc2 := worn_col(b.under("claws"), c)
 	back_under(b, Vector2(4, hip.y - wa * 0.6), c)
-	b.leg(hip, b.foot_at(hip.x + 3, PI, false), -0.85, rc.darkened(0.25)); _toe(b, b.foot_at(hip.x + 3, PI, false), lw)
+	b.leg(hip, b.foot_at(hip.x + 3, PI, false), -0.85, rc2.darkened(0.25)); _toe(b, b.foot_at(hip.x + 3, PI, false), lw)
 	if g.has("tail"): b._tail(hip + Vector2(-wa * 0.9, -wa * 0.2), c)
 	else: _long_tail(b, hip + Vector2(-wa * 0.5, -wa * 0.15), c, d)
-	b.limb(cs + Vector2(ch * 0.3, ch * 0.2), cs + Vector2(ch * 0.9, ch * 1.1), lw * 0.6, lw * 0.45, fc.darkened(0.25))
+	b.limb(cs + Vector2(ch * 0.3, ch * 0.2), cs + Vector2(ch * 0.9, ch * 1.1), lw * 0.6, lw * 0.45, fc2.darkened(0.25))
+	if b.under("claws") != b.top("claws"): hand_over(b, cs + Vector2(ch * 0.9, ch * 1.1), 0.3, lw * 0.8, b.under("claws"))
 	b.shape(PackedVector2Array([hip + Vector2(-wa * 1.1, 0), hip + Vector2(-wa * 0.3, -wa * 0.95), cs + Vector2(-ch * 0.5, -ch * 0.95), cs + Vector2(ch * 0.7, -ch * 0.75), cs + Vector2(ch * 0.8, ch * 0.35), cs + Vector2(0, ch * 0.95), hip + Vector2(wa * 0.6, wa * 0.8), hip + Vector2(-wa * 0.6, wa * 0.75)]), c)
 	for i in 6:   # bars across the back
 		var p := (hip + Vector2(-wa * 0.7, -wa * 0.7)).lerp(cs + Vector2(ch * 0.4, -ch * 0.75), i / 5.0)
 		b.draw_line(p, p + Vector2(-wa * 0.15, wa * (0.75 + 0.2 * (i % 2))), d, lw * 0.36, true)
 	if b.gore > 0.5: b.draw_circle(cs + Vector2(ch * 0.3, ch * 0.5), ch * 0.4 * b.gore, Beast.BLOOD)
-	if g.get("legs") == "pedelegs": Swamp.many_legs(b, -L * 0.4, L * 0.35, hip.y + wa * 0.3, 6, Color("6b321d"), 5)
+	if b.wears("pedelegs"): Swamp.many_legs(b, -L * 0.4, L * 0.35, hip.y + wa * 0.3, 6, Color("6b321d"), 5)
 	back_over(b, Vector2(0, hip.y - wa * 0.85), L, wa)
 	b.leg(hip, b.foot_at(hip.x - 2, 0, false), -0.85, rc); _toe(b, b.foot_at(hip.x - 2, 0, false), lw)
 	b.limb(cs + Vector2(ch * 0.2, 0), nk, ch * 1.15, b.s.hs * 1.05, c)
@@ -128,7 +131,7 @@ static func dino_head(b: Beast, m: Transform2D, kind := "") -> void:
 	b.draw_circle(Vector2(r * long * 0.9, -r * 0.1), r * 0.1, INK)
 	if kind == "carno": horns(b, r)
 	var e := Vector2(r * 0.25, -r * 0.35 * deep)
-	if b.graft.get("head") == "eyes": Swamp.bug_eye(b, e, r * 0.62, Color("ff6a3c"))
+	if b.wears("eyes"): Swamp.bug_eye(b, e, r * 0.62, Color("ff6a3c"))
 	else:
 		b.draw_circle(e, r * 0.36, Color(Color(sp.eye), 0.3)); b.draw_circle(e, r * 0.21, Color(sp.eye)); b.draw_line(e - Vector2(0, r * 0.17), e + Vector2(0, r * 0.17), INK, r * 0.1)
 		b.draw_line(e + Vector2(-r * 0.35, -r * 0.3), e + Vector2(r * 0.4, -r * 0.12), INK, r * 0.18, true)
@@ -144,17 +147,16 @@ static func worn_col(id: String, c: Color) -> Color:
 
 # Heads that take the place of your own. True if it drew one. The transform is already set to the head.
 static func new_head(b: Beast, r: float, m: Transform2D) -> bool:
-	if b.graft.get("head") != "rexjaws": return false
+	if not b.wears("rexjaws"): return false
 	dino_head(b, m, "rex")
 	return true
 
 # Things that sit on whatever head you have.
 static func on_head(b: Beast, r: float) -> void:
-	match b.graft.get("head", ""):
-		"horns": horns(b, r * 1.15)
-		"sabres": sabres(b, r, 1.15)
-		"lens":
-			for q in [[r * 0.72, BRASS], [r * 0.52, INK], [r * 0.44, GLASS], [r * 0.2, LIGHT]]: b.draw_circle(Vector2(r * 0.4, -r * 0.35), q[0], q[1])
+	if b.wears("horns"): horns(b, r * 1.15)
+	if b.wears("sabres"): sabres(b, r, 1.15)
+	if b.wears("lens"):
+		for q in [[r * 0.72, BRASS], [r * 0.52, INK], [r * 0.44, GLASS], [r * 0.2, LIGHT]]: b.draw_circle(Vector2(r * 0.4, -r * 0.35), q[0], q[1])
 
 static func horns(b: Beast, r: float) -> void:
 	for s in 2: b.shape(PackedVector2Array([Vector2(-r * 0.1 + s * r * 0.35, -r * 0.7), Vector2(r * 0.05 + s * r * 0.35, -r * 1.55), Vector2(r * 0.3 + s * r * 0.35, -r * 0.75)]), Color("d9cba4"), false)
@@ -162,36 +164,44 @@ static func horns(b: Beast, r: float) -> void:
 static func sabres(b: Beast, r: float, x: float) -> void:
 	for s in 2: b.shape(PackedVector2Array([Vector2(r * (x - 0.42 + s * 0.3), r * 0.22), Vector2(r * (x - 0.16 + s * 0.3), r * 0.22), Vector2(r * (x - 0.42 + s * 0.3), r * 1.35)]), BONE, false)
 
-static func back_under(b: Beast, p: Vector2, _c: Color) -> void:
+static func back_under(b: Beast, at: Vector2, _c: Color) -> void:
 	var flap := (sin(b.t * 14) * 0.8 + 0.1) if b.air and b.vy < 0 else 0.75 if b.air else -0.12
-	match b.graft.get("back", ""):
-		"wings": b._wing(p + Vector2(3, 0), flap * 0.9 + 0.1, Color("46342a"))
-		"terawings": b._wing(p + Vector2(3, 0), flap * 0.9 + 0.1, Color("1c1d24"))
-		"pwings": membrane(b, p + Vector2(3, 0), flap * 0.9 + 0.1, 1.0, Color("6d3f2a"))
-		"flywings": Swamp.wings(b, p, 58, b.t * (44 if b.air else 5))
+	var ids: Array = b.graft.get("back", [])
+	for n in ids.size():
+		var p := at + Vector2(-13, 2) * (ids.size() - 1 - n)   # heirlooms sit further back
+		match ids[n]:
+			"wings": b._wing(p + Vector2(3, 0), flap * 0.9 + 0.1, Color("46342a"))
+			"terawings": b._wing(p + Vector2(3, 0), flap * 0.9 + 0.1, Color("1c1d24"))
+			"pwings": membrane(b, p + Vector2(3, 0), flap * 0.9 + 0.1, 1.0, Color("6d3f2a"))
+			"flywings": Swamp.wings(b, p, 58, b.t * (44 if b.air else 5))
 
-static func back_over(b: Beast, p: Vector2, L: float, wa: float) -> void:
+static func back_over(b: Beast, at: Vector2, L: float, wa: float, skip := []) -> void:
 	var flap := (sin(b.t * 14) * 0.8 + 0.1) if b.air and b.vy < 0 else 0.75 if b.air else -0.12
-	match b.graft.get("back", ""):
-		"wings": b._wing(p, flap, Color("6d5340"))
-		"terawings": b._wing(p, flap, Color("2f3038"))
-		"pwings": membrane(b, p, flap, 1.0, Color("c08a5a"))
-		"plates": Swamp.plates(b, -L * 0.4, L * 0.35, p.y + 2, 15, Color("b5522a"))
-		"fin": b.shape(PackedVector2Array([p + Vector2(-14, 2), p + Vector2(-20, -26), p + Vector2(12, 0)]), Color("6f8794"), false)
-		"hide":
-			for i in 7: b.draw_colored_polygon(PackedVector2Array([p + Vector2((i - 3) * 8 - 6, 1), p + Vector2((i - 3) * 8 + 6, 1), p + Vector2((i - 3) * 8 - 1, -12)]), Color("3d5239"))
-		"blubber": b.shape(PackedVector2Array([p + Vector2(-L * 0.45, wa * 0.5), p + Vector2(-L * 0.3, -wa * 0.55), p + Vector2(L * 0.1, -wa * 0.75), p + Vector2(L * 0.38, -wa * 0.2), p + Vector2(L * 0.3, wa * 0.5)]), Color("8b99a5"))
-		"shield": disc(b, p + Vector2(0, 4), 20)
+	var ids: Array = b.graft.get("back", [])
+	for n in ids.size():
+		if ids[n] in skip: continue
+		var p := at + Vector2(-13, 2) * (ids.size() - 1 - n)   # heirlooms sit further back
+		match ids[n]:
+			"wings": b._wing(p, flap, Color("6d5340"))
+			"terawings": b._wing(p, flap, Color("2f3038"))
+			"pwings": membrane(b, p, flap, 1.0, Color("c08a5a"))
+			"plates": Swamp.plates(b, -L * 0.4, L * 0.35, p.y + 2, 15, Color("b5522a"))
+			"fin": b.shape(PackedVector2Array([p + Vector2(-14, 2), p + Vector2(-20, -26), p + Vector2(12, 0)]), Color("6f8794"), false)
+			"hide":
+				for i in 7: b.draw_colored_polygon(PackedVector2Array([p + Vector2((i - 3) * 8 - 6, 1), p + Vector2((i - 3) * 8 + 6, 1), p + Vector2((i - 3) * 8 - 1, -12)]), Color("3d5239"))
+			"blubber": b.shape(PackedVector2Array([p + Vector2(-L * 0.45, wa * 0.5), p + Vector2(-L * 0.3, -wa * 0.55), p + Vector2(L * 0.1, -wa * 0.75), p + Vector2(L * 0.38, -wa * 0.2), p + Vector2(L * 0.3, wa * 0.5)]), Color("8b99a5"))
+			"shield": disc(b, p + Vector2(0, 4), 20)
 
-static func hand_over(b: Beast, p: Vector2, ang: float, lw: float) -> void:
+static func hand_over(b: Beast, p: Vector2, ang: float, lw: float, id := "?") -> void:
+	if id == "?": id = b.top("claws")
 	var a := ang if b.swipe > 0 else 0.3
-	match b.graft.get("claws", ""):
-		"pincers", "queenclaw": Swamp.pincer(b, p, lw * (0.8 if b.graft.claws == "pincers" else 1.1), 0.5 if b.swipe > 0 else 0.15, a, worn_col(b.graft.claws, BONE))
+	match id:
+		"pincers", "queenclaw": Swamp.pincer(b, p, lw * (0.8 if id == "pincers" else 1.1), 0.5 if b.swipe > 0 else 0.15, a, worn_col(id, BONE))
 		"calipers": calipers(b, p, 26, 0.5 if b.swipe > 0 else 0.2, a)
 		"sickle":
 			for i in 3: b.draw_line(p, p + Vector2.from_angle(a + (i - 1) * 0.5) * lw * 2.4, INK, 6.0, true); b.draw_line(p, p + Vector2.from_angle(a + (i - 1) * 0.5) * lw * 2.3, BONE, 3.0, true)
 		"paws", "giantpaws", "frost":
-			b.draw_circle(p, lw * 1.1 + 2, INK); b.draw_circle(p, lw * 1.1, worn_col(b.graft.claws, BONE))
+			b.draw_circle(p, lw * 1.1 + 2, INK); b.draw_circle(p, lw * 1.1, worn_col(id, BONE))
 			for i in 4: b.draw_line(p + Vector2.from_angle(a + (i - 1.5) * 0.4) * lw, p + Vector2.from_angle(a + (i - 1.5) * 0.4) * lw * 1.8, BONE, 3.0, true)
 		"talons", "":
 			for i in 3: b.draw_line(p, p + Vector2.from_angle(a + (i - 1) * 0.5) * lw * 1.2, BONE, 2.5, true)

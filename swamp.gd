@@ -245,7 +245,7 @@ static func shovel(b: Beast, r: float, c: Color, d: Color, at: Transform2D) -> v
 	for i in 7: b.draw_colored_polygon(PackedVector2Array([Vector2(r * (0.35 + i * 0.2) - 1.8, r * 0.18), Vector2(r * (0.35 + i * 0.2) + 1.8, r * 0.18), Vector2(r * (0.35 + i * 0.2), r * 0.4)]), BONE)
 	for i in 4: b.draw_circle(Vector2(r * (-0.45 + i * 0.4), -r * (0.18 + 0.12 * (i % 2))), r * 0.1, d)
 	b.draw_circle(Vector2(r * 1.5, -r * 0.08), r * 0.08, INK)
-	if b.graft.get("head") == "eyes": bug_eye(b, Vector2(r * 0.25, -r * 0.6), r * 0.62, Color("ff6a3c"))
+	if b.wears("eyes"): bug_eye(b, Vector2(r * 0.25, -r * 0.6), r * 0.62, Color("ff6a3c"))
 	else:
 		var e := Vector2(r * 0.25, -r * 0.7)
 		b.draw_circle(e, r * 0.36 + 2, INK); b.draw_circle(e, r * 0.36, c)

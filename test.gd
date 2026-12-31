@@ -155,9 +155,9 @@ func fresh(ids: Array, kind := "", gap := 70.0, hp := 20) -> Enemy:
 	game.boss = null; pl_clean()
 	game.bot = func(): return cur
 	var pl: Player = game.player
-	pl.owned = []; pl.worn = {}; pl.art.graft = pl.worn
+	pl.owned = []; pl.worn = {}; pl.dress()
 	for id in ids: game.gain(id, true)
-	pl.position = Level.at(33, 28); pl.face = 1; pl.combo = 0; pl.hide_cd = 0; pl.atk_cd = 0; pl.dash_cd = 0; pl.dash_t = 0
+	pl.position = Level.at(33, 28); pl.face = 1; pl.combo = 0; pl.hide_cd = 0; pl.shell_cd = 0; pl.atk_cd = 0; pl.dash_cd = 0; pl.dash_t = 0
 	pl.vel = Vector2.ZERO; pl.floor_ = true
 	drive(5, func(_k): pass)
 	if kind == "": return null
@@ -385,7 +385,9 @@ func brain(skill: float) -> Dictionary:
 
 # Fights a guardian from outside its door, with the parts and lives a player might have by then.
 func fight(area: int) -> void:
-	var load_out: Array = {2: [["wolflegs"], 6], 3: [["paws", "fangs"], 8], 6: [["sting"], 7], 9: [["sting", "sickle"], 10], 12: [["sting", "sickle", "snowlegs"], 13], 15: [["sting", "calipers", "snowlegs", "shield"], 17]}[area]
+	# lives, heirlooms, and what is worn over them. "--bare" fights without the heirlooms.
+	var load_out: Array = {2: [11, ["sting", "sickle", "giantpaws"], ["wolflegs"]], 3: [15, ["sting", "sickle", "giantpaws"], ["paws", "fangs", "wolflegs"]], 6: [7, [], ["sting"]],
+		9: [10, ["sting"], ["sickle", "raplegs"]], 12: [13, ["sting", "sickle"], ["giantpaws", "snowlegs", "packjaws"]], 15: [17, ["sting", "sickle", "giantpaws", "fangs"], ["calipers", "stilts", "shield"]]}[area]
 	for skill in [0.2, 0.5, 0.8]:
 		var wins := 0
 		var secs := 0.0
@@ -393,10 +395,11 @@ func fight(area: int) -> void:
 		for n in 20:
 			game.restart(0)
 			var pl: Player = game.player
-			pl.owned = []; pl.worn = {}; pl.art.graft = pl.worn
-			for k in load_out[0]: game.gain(k, true)
-			game.travel(area)
-			pl.can_dash = area not in [4, 5, 6]; pl.can_slam = area > 3; pl.can_roar = area > 9; pl.can_twice = area > 12; pl.max_hp = load_out[1]; pl.hp = pl.max_hp
+			pl.owned = []; pl.worn = {}; pl.dress()
+			for k in load_out[2]: game.gain(k, true)
+			if "--bare" not in args: pl.heirs = load_out[1]
+			pl.dress(); game.travel(area)
+			pl.can_dash = area not in [4, 5, 6]; pl.can_slam = area > 3; pl.can_roar = area > 9; pl.can_twice = area > 12; pl.max_hp = load_out[0]; pl.hp = pl.max_hp
 			for e in game.enemies.duplicate(): if not e.boss: game.enemies.erase(e); e.queue_free()
 			pl.position = Vector2(game.level.arena.position.x + 60, game.level.arena.end.y)
 			game.bot = brain.bind(skill)
@@ -566,7 +569,7 @@ func swamp() -> void:
 	pl.position = game.level.exit_.get_center(); game.step(S)
 	cur.spot = game.body.boxes().flywings.get_center(); game.step(S); ok("first tap marks", game.mode == "heir" and game.body.pick == "flywings"); game.step(S)
 	ok("reborn as a raptor", game.mode == "pass" and game.level.idx == 7 and pl.art.kind == "raptor" and pl.position.distance_to(game.level.dens[0]) < 5)
-	ok("one part, moves and hearts", pl.owned == ["flywings"] and pl.has("flywings") and pl.can_slam and pl.max_hp == 8, pl.owned)
+	ok("one part, moves and hearts", pl.worn.is_empty() and pl.owned == ["flywings"] and pl.has("flywings") and pl.can_slam and pl.max_hp == 8, pl.owned)
 	ok("body screen shows it among the new", game.body.boxes().has("flywings") and game.body.boxes().has("pwings") and not game.body.boxes().has("eyes"))
 	var d: Dictionary = game.read_save(); pl.owned = []; pl.worn = {}; game.restart(); game.load_save(d)
 	ok("heirloom survives a reload", pl.has("flywings") and pl.heirs == ["flywings"] and pl.can_slam and game.level.idx == 7)
@@ -616,7 +619,25 @@ func late() -> void:
 	fresh(["blubber"]); pl.hp = 2; pl.blood = 100; drive(50, func(_k): cur.heal = true); ok("blubber", pl.hp == 4, pl.hp)
 	e = fresh(["lens"], "croc", 230.0); claws(1); ok("lens", e.hp == 19, e.hp)
 	e = fresh(["ribbon"], "croc"); claws(1); ok("ribbon", pl.blood == 22, pl.blood)
-	fresh(["shield"]); game.hurt(Vector2.RIGHT); a = pl.hp; pl.inv = 0; pl.hide_cd = 0; game.hurt(Vector2.RIGHT); ok("shield", a == 5 and pl.hp == 5, pl.hp)
+	fresh(["shield"]); game.hurt(Vector2.RIGHT); a = pl.hp; pl.inv = 0; pl.shell_cd = 0; game.hurt(Vector2.RIGHT); ok("shield", a == 5 and pl.hp == 5, pl.hp)
+	# heirlooms are always on, and add to a worn part of the same slot
+	e = fresh([], "croc"); game.gain("giantpaws", true); pl.heirs = ["giantpaws"]; pl.worn = {}; pl.dress(); game.gain("queenclaw", true)
+	ok("both on", pl.has("giantpaws") and pl.has("queenclaw") and pl.worn == {claws = "queenclaw"} and pl.art.graft.claws == ["giantpaws", "queenclaw"], pl.worn)
+	claws(1); ok("both hit", e.hp == 16, e.hp)
+	pl.wear("giantpaws"); ok("cannot take an heirloom off", pl.has("giantpaws") and pl.worn == {claws = "queenclaw"})
+	e = fresh(["jaws", "rexjaws"], "croc", 70.0, 40); pl.heirs = ["jaws"]; pl.wear("jaws"); pl.worn = {head = "rexjaws"}
+	var bites: Array = []
+	for q in 11: pl.position = Vector2(e.position.x - 70, e.position.y); pl.combo = q; a = e.hp; claws(1); bites.append(int(a - e.hp))
+	ok("two jaws keep their own count", bites == [1, 1, 3, 5, 1, 3, 1, 5, 3, 1, 1], bites)
+	fresh(["hide", "shield"]); pl.heirs = ["hide"]; pl.worn = {back = "shield"}; pl.hp = 5
+	for q in 3: pl.inv = 0; game.hurt(Vector2.RIGHT)
+	ok("hide and shell each block one", pl.hp == 4, pl.hp)
+	fresh([]); pl.owned = ["plates", "pwings", "horns"]; pl.heirs = ["plates"]; pl.worn = {back = "plates"}; game.save_game(); var old: Dictionary = game.saved.duplicate(true); game.load_save(old)
+	game.travel(9); ok("guardians grow with heirlooms", game.boss.hp == 63 and game.boss.max_hp == 63, game.boss.hp); game.travel(0)
+	ok("0.7 save: heirloom on, slot refilled", pl.has("plates") and pl.worn == {back = "pwings"}, pl.worn)
+	game.mode = "heir"; game.body.pick = "pwings"; cur = idle(); cur.spot = game.body.boxes().plates.get_center(); game.step(S)
+	ok("a kept part is no choice", game.mode == "heir" and game.body.pick == "pwings")
+	game.body.pick = "plates"; cur = idle(); cur.ok = true; game.step(S); ok("not with a button either", game.mode == "heir"); game.mode = "play"
 	# moves
 	e = fresh([], "wolf", 150.0); pl.can_dash = true; pl.can_roar = true; drive(3, func(k): cur.y = -1.0; cur.dash_p = k == 0); ok("roar holds", e.held > 1 and pl.dash_t <= 0, e.held)
 	for can in [false, true]:
@@ -653,6 +674,7 @@ func late() -> void:
 		var id: String = Parts.ALL.keys().filter(func(p): return Parts.era(p) == era.id and not pl.worn.has(Parts.ALL[p].slot))[0]
 		game.gain(id, true)
 		if k < 4: pl.position = game.level.exit_.get_center(); game._places(); ok("era ends with a choice", game.mode == "heir", game.level.idx); game.ascend(id); game.mode = "play"
+	ok("heirlooms leave every slot free but the last part's", pl.worn.size() == 1 and pl.heirs.all(func(k): return pl.has(k)), pl.worn)
 	ok("four heirlooms, five moves", pl.heirs.size() == 4 and pl.can_dash and pl.can_slam and pl.can_roar and pl.can_deflect and pl.can_twice, pl.heirs)
 	game.save_path = "user://test3.json"; game.save_game(); var d: Dictionary = game.read_save(); game.restart(); game.load_save(d)
 	ok("all of it saved", pl.can_roar and pl.can_deflect and pl.can_twice and game.level.idx == 15 and pl.heirs.size() == 4)
@@ -673,16 +695,27 @@ func later() -> void:   # pictures: the new bodies wearing parts, a late body sc
 	for n in 6:
 		fresh(sets[n]); game.player.art.setup(["raptor", "raptor", "sabre", "sabre", "apex", "apex"][n]); game.zoom = 2.6; game.zoom_to = 2.6; cur = idle()
 		await game.wait(0.3); await snap("l%d" % n)
+	var both := [["maw", "horns"], ["plates", "sickle", "pwings", "queenclaw", "rexjaws"], ["flywings", "pwings", "giantpaws", "wings", "talons", "mane"], ["sting", "mosatail", "snowlegs", "leotail", "lionlegs", "jaws"], ["pedelegs", "rexjaws", "terawings", "pincers", "shield", "calipers", "ribbon"]]
+	for n in 5:   # heirlooms, all but the last few, and what is worn over them
+		fresh([]); var pl: Player = game.player; pl.owned = both[n].duplicate(); pl.heirs = both[n].slice(0, [1, 1, 2, 3, 4][n]); pl.worn = {}
+		for id in both[n].slice(pl.heirs.size()): pl.worn[Parts.ALL[id].slot] = id
+		pl.dress(); pl.art.setup(["raptor", "raptor", "sabre", "tiger", "apex"][n]); game.zoom = 2.6; game.zoom_to = 2.6; cur = idle()
+		await game.wait(0.3); await snap("h%d" % n)
 	game.restart(13); game.player.owned = []; game.player.worn = {}
 	for k in ["maw", "horns", "sabres", "fangs", "lens", "calipers", "stilts", "shield", "ribbon"]: game.gain(k, true)
 	for k in ["can_dash", "can_slam", "can_roar", "can_deflect", "can_twice"]: game.player.set(k, true)
+	game.player.heirs = ["maw", "horns", "sabres", "fangs"]; game.player.worn.erase("head"); game.player.wear("lens")
 	game.pad.dev = "touch"; game.mode = "body"; await game.wait(0.1); await snap("late_body"); game.mode = "help"; await game.wait(0.1); await snap("late_help"); print("help ends ", game.help.foot, " of ", game.view.y)
 	game.player.max_hp = 21; game.player.hp = 19; game.mode = "play"; await game.wait(0.1); await snap("late_hud")
+	for k in [7]:
+		game.restart(k); game.player.owned = ["plates"]; game.player.worn = {}; game.player.heirs = ["plates"]
+		for id in ["horns", "sickle", "raplegs", "pwings", "rexjaws", "mosatail"]: game.gain(id, true)
+		game.mode = "heir"; game.body.pick = "pwings"; game.pad.used = false; await game.wait(0.1); await snap("late_choice")
 	for k in [10, 7]:
 		game.restart(k); game.player.owned = []; game.player.worn = {}
 		for id in Parts.ALL: if Parts.era(id) == Level.era_id(k): game.gain(id, true)
 		game.mode = "body"; await game.wait(0.1); await snap("late_parts%d" % k)
-	get_tree().root.size = Vector2i(560, 1100); await game.wait(0.3); game.mode = "help"; await game.wait(0.1); await snap("late_help_tall"); game.mode = "play"; game.player.max_hp = 21; game.card_t = 0; await game.wait(0.1); await snap("late_tall")
+	get_tree().root.size = Vector2i(560, 1100); await game.wait(0.3); game.mode = "help"; await game.wait(0.1); await snap("late_help_tall"); game.mode = "heir"; await game.wait(0.1); await snap("late_heir_tall"); game.mode = "play"; game.player.max_hp = 21; game.card_t = 0; await game.wait(0.1); await snap("late_tall")
 	get_tree().root.size = Vector2i(1280, 720); await game.wait(0.3)
 	clear(9); game.boss = null; cur = idle(); game.player.position = Level.at(103, 28); game.player.inv = 60; await game.wait(1.2); await snap("late_fire")
 	clear(3); at(130, 28); game.boss = null; await game.wait(0.4); await snap("late_beam")

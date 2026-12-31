@@ -400,7 +400,7 @@ class Help extends Node2D:
 			["Finish", "Claw a big animal again once it staggers"],
 			["Drop down", "On a thin ledge, aim down and jump"],
 			["Swim", "Each jump is a stroke. Aim down to dive"],
-			["Body parts", "Tap Body to change what you wear", "I or Tab to change what you wear", "View to change what you wear"] if pl.owned.size() > 0 else ["Body parts", "Torn from your kills. Wear them for new abilities"],
+			["Body parts", "Tap Body to change what you wear. Kept parts are always on", "I or Tab to change what you wear. Kept parts are always on", "View to change what you wear. Kept parts are always on"] if pl.owned.size() > 0 else ["Body parts", "Torn from your kills. Wear them for new abilities"],
 			["Pause", "The button at the top right", "Esc or P", "Menu"]]
 		all = all.filter(func(q): return q.size() > 0)
 		if pl.has("talons"): all[5][1] += ". Eagle Talons hit for 3"
@@ -439,6 +439,7 @@ class Body extends Node2D:
 	var game
 	var icons := {}
 	var pick := "fangs"
+	const GOLD := Color("e0b455")
 	func _ready() -> void:
 		for id in Parts.ALL:
 			var b := Beast.new().setup(Parts.ALL[id].from)
@@ -446,23 +447,29 @@ class Body extends Node2D:
 			b.jaw = 0.5
 			icons[id] = b
 			add_child(b)
-	func shown(id: String) -> bool:   # this era's parts, and what you kept from earlier ones
+	func shown(id: String) -> bool:   # this era's parts, and any you still have from another
 		return Parts.era(id) == Level.ERAS[Level.era_of(game.level.idx)].id or id in game.player.owned
 	func boxes() -> Dictionary:
 		var v: Vector2 = game.view
 		var out := {}
 		var side := 88.0
-		var ids := Parts.ALL.keys().filter(shown)
-		var most := 3   # an heirloom can make a row of four
-		for s in Parts.SLOTS: most = maxi(most, ids.filter(func(id): return Parts.ALL[id].slot == s).size())
-		var w := minf(330, (v.x - side - 40) / most)
-		var x0 := (v.x - side - w * most) / 2 + side
-		var h := minf(150, (v.y - 110) / 5)
+		var kept: Array = game.player.heirs
+		var x0 := maxf(20, (v.x - side - 990) / 2) + side
+		var wide := v.x - x0 - 20
+		var rows := 6 if kept.size() > 0 else 5
 		var y0 := 92.0 if v.x > v.y else 150.0
+		var h := minf(150, (v.y - y0 - 18) / rows)
+		for n in kept.size():   # what you keep for good has a row of its own on top
+			var kw := minf(330, wide / maxi(3, kept.size()))
+			out[kept[n]] = Rect2(x0 + n * kw + 4, y0 + 4, kw - 8, h - 8)
+		if kept.size() > 0: y0 += h
+		var most := 3
+		for s in Parts.SLOTS: most = maxi(most, Parts.ALL.keys().filter(func(id): return Parts.ALL[id].slot == s and id not in kept and shown(id)).size())
+		var w := minf(330, wide / most)
 		for i in Parts.SLOTS.size():
 			var n := 0
-			for id in ids:
-				if Parts.ALL[id].slot != Parts.SLOTS[i]: continue
+			for id in Parts.ALL:
+				if Parts.ALL[id].slot != Parts.SLOTS[i] or id in kept or not shown(id): continue
 				out[id] = Rect2(x0 + n * w + 4, y0 + i * h + 4, w - 8, h - 8)
 				n += 1
 		return out
@@ -503,13 +510,14 @@ class Body extends Node2D:
 			if b.kind in ["scorp", "queen"] and b.only == "leg": b.position.x -= 14 if wide else 10
 			if b.kind == "pede": b.position.y += 12 * b.scale.y
 			if b.only in ["tail", "wing"]: b.position.x += 18 if b.kind != "scorp" else 2
+			if b.kind == "handler" and b.only == "tail": b.position.x -= 34 if wide else 22; b.scale *= 0.75
 		queue_redraw()
 	func _draw() -> void:
 		var v: Vector2 = game.view
 		var f: Font = game.f_body
 		draw_rect(Rect2(Vector2.ZERO, v), Color(0.03, 0.04, 0.06, 0.99))
-		draw_string(game.f_head, Vector2(28, 64), "KEEP ONE" if game.mode == "heir" else "YOUR BODY", HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color("d3131f"))
-		if game.mode == "heir": draw_string(f, Vector2(270, 60) if v.x > v.y else Vector2(28, 116), ("%s it again to take it with you. " + Level.ERAS[Level.era_of(game.level.idx)].end) % ("Tap" if game.pad.used else "Choose"), HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("ffe2a6"))
+		draw_string(game.f_head, Vector2(28, 64), ("KEEP ONE" if game.player.heirs.is_empty() else "KEEP ONE MORE") if game.mode == "heir" else "YOUR BODY", HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color("d3131f"))
+		if game.mode == "heir": draw_string(f, Vector2(290 if game.player.heirs.is_empty() else 380, 60) if v.x > v.y else Vector2(28, 116), ("%s it again to keep it for good. " + Level.ERAS[Level.era_of(game.level.idx)].end) % ("Tap" if game.pad.used else "Choose"), HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("ffe2a6"))
 		var s := shut()
 		draw_rect(s, Color(1, 1, 1, 0.12))
 		draw_string(f, s.position + Vector2(0, 38), "Not yet" if game.mode == "heir" else "Close", HORIZONTAL_ALIGNMENT_CENTER, s.size.x, 30, Color.WHITE)
@@ -518,13 +526,15 @@ class Body extends Node2D:
 		for id in bs:
 			var r: Rect2 = bs[id]
 			var p: Dictionary = Parts.ALL[id]
-			if not seen.has(p.slot):
-				seen[p.slot] = true
-				draw_string(f, Vector2(r.position.x - 84, r.get_center().y + 9), Parts.TITLE[p.slot], HORIZONTAL_ALIGNMENT_LEFT, 80, 28, Color("9fb8bd"))
-			var on: bool = game.player.has(id) if game.mode != "heir" else id == pick
+			var kept: bool = id in game.player.heirs
+			var row: String = "Kept" if kept else Parts.TITLE[p.slot]
+			if not seen.has(row):
+				seen[row] = true
+				draw_string(f, Vector2(r.position.x - 84, r.get_center().y + 9), row, HORIZONTAL_ALIGNMENT_LEFT, 80, 28, GOLD if kept else Color("9fb8bd"))
+			var on: bool = not kept and (game.player.has(id) if game.mode != "heir" else id == pick)
 			var got: bool = id in game.player.owned
-			draw_rect(r, Color("5a1218") if on else Color(1, 1, 1, 0.08 if got else 0.03))
-			if on: draw_rect(r, Color("ff3b46"), false, 3)
+			draw_rect(r, Color("5a1218") if on else Color("3a2c12") if kept else Color(1, 1, 1, 0.08 if got else 0.03))
+			if on or kept: draw_rect(r, Color("ff3b46") if on else GOLD, false, 3 if on else 2)
 			if id == pick and not game.pad.used: draw_rect(r.grow(3), Color.WHITE, false, 3)
 			if not got:
 				draw_string(f, Vector2(r.position.x, r.get_center().y + 9), "Not found", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, Color(1, 1, 1, 0.28))
@@ -535,7 +545,9 @@ class Body extends Node2D:
 			var size := 27 if wide else 25
 			size = int(minf(size, size * w / f.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x))
 			draw_string(f, Vector2(x, r.position.y + 32), p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color.WHITE)
-			draw_multiline_string(f, Vector2(x, r.position.y + 58), p.does, HORIZONTAL_ALIGNMENT_LEFT, w, 23, 3, Color("c9d6d6"))
+			var small := 23   # shrink the text until it fits
+			while small > 15 and f.get_multiline_string_size(p.does, HORIZONTAL_ALIGNMENT_LEFT, w, small).y > r.size.y - 38: small -= 1
+			draw_multiline_string(f, Vector2(x, r.position.y + 36 + small), p.does, HORIZONTAL_ALIGNMENT_LEFT, w, small, -1, Color("c9d6d6"))
 
 func _ready() -> void:
 	randomize()
@@ -598,7 +610,7 @@ func relayout() -> void:
 func restart(area: int = Level.ERAS[0].areas[0]) -> void:   # a new hunt; body parts carry over unless wiped
 	clock = 0; kills = 0; deaths = 0
 	felled = []; got_hearts = []; cp_area = area; den = 0
-	player.can_dash = false; player.can_slam = false; player.can_roar = false; player.can_deflect = false; player.can_twice = false; player.heirs = []; player.max_hp = 5
+	player.can_dash = false; player.can_slam = false; player.can_roar = false; player.can_deflect = false; player.can_twice = false; player.heirs = []; player.max_hp = 5; player.dress()
 	respawn()
 
 func respawn() -> void:
@@ -652,7 +664,8 @@ func bring(k: int) -> Enemy:
 	if e.swims(): e.pool = level.pool_at(s[1], s[2] - 1)
 	actors.add_child(e); actors.move_child(e, 0)
 	enemies.append(e)
-	if e.boss: boss = e
+	if e.boss:   # heirlooms are always on, so guardians get a tenth more life for each
+		boss = e; e.max_hp = int(e.max_hp * (1 + 0.1 * player.heirs.size())); e.hp = e.max_hp
 	return e
 
 # After a rest: the ones too close to you wait until you have moved off.
@@ -695,11 +708,16 @@ func read_save() -> Dictionary:
 func load_save(d: Dictionary) -> void:
 	cp_area = clampi(int(d.area), 0, Level.NAMES.size() - 1); den = maxi(0, int(d.den))
 	player.owned = d.owned.filter(func(k): return Parts.ALL.has(k))
+	player.heirs = d.get("heirs", []).filter(func(k): return Parts.ALL.has(k))
 	player.worn = {}
-	for s in d.worn: if Parts.ALL.has(d.worn[s]): player.worn[s] = d.worn[s]
-	player.art.graft = player.worn
+	for s in d.worn:
+		var k: String = d.worn[s]
+		if k in player.heirs:   # saved before 0.8, when an heirloom filled its slot: put on what it kept off
+			for q in player.owned: if q not in player.heirs and Parts.ALL[q].slot == s: player.worn[s] = q
+		elif Parts.ALL.has(k): player.worn[s] = k
+	player.dress()
 	player.can_dash = d.dash; player.can_slam = d.get("slam", false); player.can_roar = d.get("roar", false); player.can_deflect = d.get("deflect", false); player.can_twice = d.get("twice", false); player.max_hp = int(d.max_hp)
-	player.heirs = d.get("heirs", []); other = d.get("other", {})
+	other = d.get("other", {})
 	felled = d.felled; got_hearts = d.hearts
 	clock = d.clock; kills = int(d.kills); deaths = int(d.deaths); luck = d.luck
 	respawn()
@@ -752,7 +770,7 @@ func choose(id: String) -> void:
 			sure = false
 			if not saved.is_empty():
 				other = saved.other if saved.has("other") else saved
-			player.owned = []; player.worn = {}; player.art.graft = player.worn; luck = 0
+			player.owned = []; player.worn = {}; player.dress(); luck = 0
 			restart(); save_game(); begin("")
 		"other":   # swap the two hunts
 			var o: Dictionary = saved.other.duplicate()
@@ -822,10 +840,10 @@ func step(dt: float) -> void:
 			mode = "play"; player.position.x = level.exit_.position.x - 40; player.vel = Vector2.ZERO
 			return
 		body.steer(i)
-		if i.get("ok", false): ascend(body.pick); return
+		if i.get("ok", false) and body.pick not in player.heirs: ascend(body.pick); return
 		var bs := body.boxes()
 		for id in bs:
-			if bs[id].has_point(i.get("spot", Vector2.INF)) and id in player.owned:
+			if bs[id].has_point(i.get("spot", Vector2.INF)) and id in player.owned and id not in player.heirs:
 				if body.pick == id: ascend(id); return
 				body.pick = id; sfx.play("squelch", -4)
 		return
@@ -910,8 +928,10 @@ func _places() -> void:
 		if on < 0:   # the end of an era
 			for l in loot: gain(l.id, true); l.n.queue_free()
 			loot.clear()
-			player.slam = false; player.dash_t = 0; mode = "heir"; body.pick = "" if player.owned.is_empty() else player.owned[-1]
-			if player.owned.is_empty(): ascend("")
+			player.slam = false; player.dash_t = 0; mode = "heir"
+			var new := player.owned.filter(func(k): return k not in player.heirs)
+			if new.is_empty(): ascend("")
+			else: body.pick = new[-1]
 			return
 		cp_area = on; den = 0
 		travel(cp_area); save_game(); return
@@ -978,13 +998,12 @@ func ascend(id: String) -> void:
 	if id != "" and id not in player.owned: return
 	if id != "" and id not in player.heirs: player.heirs.append(id)
 	player.owned = player.heirs.duplicate(); player.worn = {}
-	for k in player.owned: player.worn[Parts.ALL[k].slot] = k
-	player.art.graft = player.worn; player.meals = 0
+	player.dress(); player.meals = 0
 	luck = 0; den = 0
 	cp_area = Level.ERAS[Level.era_of(level.idx) + 1].areas[0]
 	respawn(); save_game()
 	sfx.play("roar", 0, 0.7)
-	begin("" if id == "" else "%s came with you." % Parts.ALL[id].name)
+	begin("" if id == "" else "%s is part of you now." % Parts.ALL[id].name)
 
 func _contact() -> void:
 	if player.inv > 0 or player.dash_t > 0 or player.slam or mode != "play": return
@@ -1034,8 +1053,11 @@ func sunk(e: Enemy) -> void:
 
 func hurt(dir: Vector2, spikes := false, much := 1) -> void:
 	if mode != "play" or (player.inv > 0 and not spikes): return
-	if not spikes and (player.has("hide") or player.has("shield")) and player.hide_cd <= 0:
-		player.hide_cd = 12 if player.has("hide") else 6; player.inv = 0.9; player.vel = Vector2(dir.x * 260, -200); player.lock = 0.12
+	var hide: bool = player.has("hide") and player.hide_cd <= 0
+	if not spikes and (hide or (player.has("shield") and player.shell_cd <= 0)):
+		if hide: player.hide_cd = 12
+		else: player.shell_cd = 6
+		player.inv = 0.9; player.vel = Vector2(dir.x * 260, -200); player.lock = 0.12
 		sfx.play("hit", 0, 0.6); shake = 6
 		fx.dust(player.position - Vector2(0, 26), 16, Color("7f9f72"), 260)
 		return
@@ -1092,8 +1114,8 @@ func claw(r: Rect2, d: Vector2, dmg := 1) -> bool:
 	var got := false
 	for e in enemies.duplicate():
 		if r.intersects(e.box()): 
+			if player.has("rexjaws") and not got and player.combo % 4 == 3: dmg = maxi(5, dmg + 2); sfx.play("crunch", 4, 0.7)
 			if player.has("jaws") and not got and player.combo % 3 == 2: dmg += 2; sfx.play("crunch", 3)
-			if player.has("rexjaws") and not got and player.combo % 4 == 3: dmg = maxi(5, dmg); sfx.play("crunch", 4, 0.7)
 			got = true; hit(e, dmg, d)
 	for s in shots.duplicate():
 		if s[2] in ["venom", "bolt"] and player.can_deflect and r.has_point(s[0]):   # straight back where it came from
@@ -1104,7 +1126,7 @@ func claw(r: Rect2, d: Vector2, dmg := 1) -> bool:
 func pounce_hits(p: Player) -> void:
 	for e in enemies.duplicate():
 		if e not in p.struck and p.box().grow(8).intersects(e.box()):
-			p.struck.append(e); hit(e, 3 if p.has("fin") else 2 if p.has("horns") else 1, Vector2(p.face, 0))
+			p.struck.append(e); hit(e, 1 + 2 * p.count(["fin"]) + p.count(["horns"]), Vector2(p.face, 0))
 			if p.has("horns") and is_instance_valid(e) and not e.boss: e.held = 0.8
 
 func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
@@ -1116,13 +1138,13 @@ func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 		sfx.play("hit", -2, 2.6); fx.dust(e.position - Vector2(signf(e.position.x - player.position.x) * e.hw * 0.7, e.hh * 0.6), 7, Color("ffe2a6"), 260)
 		return
 	if player.has("pincers") and not bleeding and not e.big(): e.held = 0.7
-	if player.has("sickle") and not bleeding and e.hp == e.max_hp: dmg = maxi(3, dmg)
+	if player.has("sickle") and not bleeding and e.hp == e.max_hp: dmg = maxi(3, dmg + 1)
 	e.hp -= dmg
 	if player.has("sabres") and e.big() and not e.boss and e.hp <= e.max_hp * 0.25: e.hp = 0
 	if player.has("fangs") and not bleeding and e.bleed <= 0: e.bleed = 1.1
 	e.art.flash = 1.0
 	if player.has("frost") and not bleeding: e.chill = 1.5
-	player.blood = minf(100, player.blood + (0 if bleeding else 19 if player.has("mane") else 22 if player.has("ribbon") else 11))
+	player.blood = minf(100, player.blood + (0 if bleeding else 11 + 8 * player.count(["mane"]) + 11 * player.count(["ribbon"])))
 	player.art.gore = minf(1, player.art.gore + 0.07)
 	var at := e.position + Vector2(clampf(player.position.x - e.position.x, -e.hw * 0.7, e.hw * 0.7), -e.hh * 0.55)
 	fx.spray(at, (d + Vector2(0, -0.35)).normalized(), 16, 420.0, 0.7, e.kind)

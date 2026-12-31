@@ -31,7 +31,7 @@ var cling := 0            # the side of the wall Hundred Legs are holding, or 0
 var eyes_cd := 0.0
 var slow := 0.0           # everything else moves slowly while this runs
 var meals := 0
-var heirs: Array = []     # parts kept from earlier eras
+var heirs: Array = []     # parts kept from earlier eras: always on, and never in worn
 var coyote := 0.0
 var buf := 0.0
 var dash_t := 0.0
@@ -48,6 +48,7 @@ var owned: Array = []      # part ids, see parts.gd
 var worn := {}             # slot -> part id
 var air_jump := false
 var hide_cd := 0.0
+var shell_cd := 0.0
 var combo := 0
 
 func _init() -> void:
@@ -58,20 +59,33 @@ func knows(move: String) -> bool:
 	return {"slam": can_slam, "roar": can_roar, "deflect": can_deflect, "twice": can_twice}.get(move, can_dash)
 
 func has(id: String) -> bool:
-	return id in worn.values()
+	return id in worn.values() or id in heirs
+
+# How many of these you have on. An heirloom and a worn part of the same kind add up.
+func count(ids: Array) -> int:
+	return ids.filter(has).size()
 
 func wear(id: String) -> void:
+	if id in heirs: return
 	var s: String = Parts.ALL[id].slot
 	if worn.get(s) == id: worn.erase(s)
 	else: worn[s] = id
-	art.graft = worn
+	dress()
+
+# Tells the drawing what is on each slot: heirlooms first, the worn part last.
+func dress() -> void:
+	art.graft = {}
+	for id in heirs + worn.values():
+		var s: String = Parts.ALL[id].slot
+		if not art.graft.has(s): art.graft[s] = []
+		art.graft[s].append(id)
 
 func box() -> Rect2:
 	return Rect2(position.x - hw, position.y - hh, hw * 2, hh)
 
 # i: x, y (-1 up, 1 down), jump, jump_p, atk_p, dash_p, heal
 func step(dt: float, i: Dictionary) -> void:
-	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv", "hide_cd", "eyes_cd", "slow", "roar_cd", "fury", "blade_cd"]: set(k, maxf(0, get(k) - dt))
+	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv", "hide_cd", "shell_cd", "eyes_cd", "slow", "roar_cd", "fury", "blade_cd"]: set(k, maxf(0, get(k) - dt))
 	if i.jump_p: buf = 0.12
 	wet = game.level.wet(position - Vector2(0, 20))
 	if wet or floor_ or wall != 0: twice = can_twice; flaps = 3
@@ -112,10 +126,10 @@ func step(dt: float, i: Dictionary) -> void:
 		game.pounce_hits(self)
 		if dash_t <= 0: vel.x = face * RUN
 	else:
-		var want: float = 0.0 if healing else i.x * RUN * (1.25 if has("wolflegs") else 1.2 if has("snowlegs") else 1.12 if has("raplegs") else 1.0)
+		var want: float = 0.0 if healing else i.x * RUN * (1.0 + 0.25 * count(["wolflegs"]) + 0.2 * count(["snowlegs"]) + 0.12 * count(["raplegs"]))
 		if lock <= 0: vel.x = move_toward(vel.x, want, ((1300 if ice and not has("snowlegs") else 3600) if floor_ else 2600) * dt)
 		if wet:   # swimming: slow, floaty, every press of jump is a stroke
-			var sp := 1.5 if has("fin") or has("eeltail") or has("mosatail") else 1.0
+			var sp := minf(2, 1 + 0.5 * count(["fin", "eeltail", "mosatail"]))
 			vel.x = clampf(vel.x, -215 * sp, 215 * sp)
 			vel.y = move_toward(vel.y, 235.0 if i.y > 0 else 90.0, (900 if vel.y > 90 else 700) * dt)
 			if buf > 0:
@@ -148,7 +162,7 @@ func step(dt: float, i: Dictionary) -> void:
 			if i.y > 0 and floor_ and game.level.tile(int(position.x / 48), int((position.y + 4) / 48)) == 2:
 				position.y += 3; buf = 0; drop = true
 			elif coyote > 0:
-				vel.y = JUMP * (1.13 if has("lionlegs") else 1.22 if has("stilts") else 1.06 if has("raplegs") else 1.0) * (0.86 if tar else 1.0); buf = 0; coyote = 0; game.sfx.play("jump"); game.fx.dust(position, 5)
+				vel.y = JUMP * (1.0 + 0.13 * count(["lionlegs"]) + 0.22 * count(["stilts"]) + 0.06 * count(["raplegs"])) * (0.86 if tar else 1.0); buf = 0; coyote = 0; game.sfx.play("jump"); game.fx.dust(position, 5)
 			elif wall_side() != 0:
 				var w := wall_side()
 				cling = 0
@@ -196,17 +210,17 @@ func attack(y: float) -> void:
 	game.sfx.play("swipe")
 	var r := Rect2(c + d * 48 - Vector2(48, 34), Vector2(96, 68)) if d.x != 0 else Rect2(c + d * 48 - Vector2(40, 46), Vector2(80, 92))
 	if big: r = r.grow(16)
-	var dmg := 3 if has("giantpaws") else 2 if big or has("queenclaw") else 1
+	var dmg := 1 + count(["paws", "calipers", "queenclaw"]) + 2 * count(["giantpaws"])
 	if has("calipers") and d.x != 0: r = Rect2(c + d * 66 - Vector2(66, 40), Vector2(132, 80))
 	if fury > 0: dmg += 1
 	if has("lens") and blade_cd <= 0:
 		blade_cd = 0.8
 		game.shots.append([c + d * 40, d * 720, "blade", 0.45])
-	if has("talons") and d == Vector2.DOWN: dmg = 3
+	if has("talons") and d == Vector2.DOWN: dmg += 2
 	var got: bool = game.claw(r, d, dmg)
-	if got and has("jaws"):
+	if got and count(["jaws", "rexjaws"]) > 0:
 		combo += 1
-		if combo % 3 == 2: art.jaw = 1.0   # the next one is the bite
+		if (has("jaws") and combo % 3 == 2) or (has("rexjaws") and combo % 4 == 3): art.jaw = 1.0   # the next one is the bite
 	if has("sting") and d.x != 0:
 		art.sting = 1.0
 		game.claw(Rect2(c + d * 135 - Vector2(40, 34), Vector2(80, 68)), d, 1)
@@ -216,9 +230,6 @@ func attack(y: float) -> void:
 	if has("mosatail") and d.x != 0:
 		game.fx.arc(c - d * 14, (-d).angle(), 90)
 		game.claw(Rect2(c - d * 56 - Vector2(52, 30), Vector2(104, 60)), -d, 2)
-	if got and has("rexjaws"):
-		combo += 1
-		if combo % 4 == 3: art.jaw = 1.0
 	if d == Vector2.UP: game.break_wood(position + Vector2(0, -80))   # from below, claws are enough
 	if d == Vector2.DOWN and (got or game.level.spiked(position + Vector2(0, 40)) or game.level.spiked(position + Vector2(0, 64))):
 		vel.y = -640; dash_ok = true; air_jump = true; coyote = 0

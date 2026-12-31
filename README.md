@@ -8,7 +8,7 @@ A gory side-scrolling action game about apex predators. You are one predator spi
 4. **The Age of Teeth**, as a white tiger. Learn to turn a blow and behead Old Ruin, the grizzly.
 5. **The War of the Worlds**, as everything you have ever been. Learn the second pounce and pull down a fighting-machine.
 
-Moves and hearts stay with you. Of the body parts you tear off and wear, you keep one from each age.
+Moves and hearts stay with you. Of the body parts you tear off and wear, you keep one from each age, and it is always on, whatever else you wear.
 
 Open the folder in Godot 4.8 and press Play.
 

@@ -57,13 +57,23 @@ var only := ""      # for torn-off pieces: head, front, rear, leg, tail, wing
 var headless := false
 var sting := 0.0    # a scorpion tail: 0 curled, 1 stabbing
 var limp := false   # tail hangs loose, for a scorpion on its back
-var graft := {}      # slot -> part id, for the player
+var graft := {}      # slot -> part ids, the worn one last, for the player. See Player.dress
+const FAT := {"paws": 1.75, "talons": 0.8, "frost": 1.6, "giantpaws": 1.8, "queenclaw": 1.5}   # how thick a worn front leg is
 var t := randf() * 9.0
 
 func setup(k: String) -> Beast:
 	kind = k
 	s = SPEC[k]
 	return self
+
+func wears(id: String) -> bool:
+	return graft.values().any(func(a): return id in a)
+
+func top(slot: String) -> String:
+	return graft[slot][-1] if graft.has(slot) else ""
+
+func under(slot: String) -> String:
+	return graft[slot][maxi(0, graft[slot].size() - 2)] if graft.has(slot) else ""
 
 func _process(dt: float) -> void:
 	t += dt
@@ -189,50 +199,32 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO)
 			return
 	# far legs, tail, body, near legs, head
-	var fc := c                       # front and hind leg colours change with grafts
-	var fat := 1.0
-	var rc := c
-	match graft.get("claws", ""):
-		"paws": fc = Color("7d5638"); fat = 1.75
-		"talons": fc = Color("d8a531"); fat = 0.8
-		"frost": fc = Color("dfe6ea"); fat = 1.6
-		"pincers": fc = Color("a8642c")
-		"giantpaws": fc = Color(Eras.TINT.giantpaws); fat = 1.8
-		"sickle", "calipers": fc = Color(Eras.TINT[graft.claws])
-		"queenclaw": fc = Color("cdb48c"); fat = 1.5
-	match graft.get("legs", ""):
-		"wolflegs": rc = Color("6a7486")
-		"lionlegs": rc = Color("b98a4c")
-		"dragonlegs": rc = Color("9a8a62")
-		"pedelegs": rc = Color("6b321d")
-		"raplegs", "snowlegs", "stilts": rc = Color(Eras.TINT[graft.legs])
-	var flap := (sin(t * 16) * 0.8 + 0.1) if air and vy < 0 else 0.75 if air else -0.12 + sin(t * 2) * 0.05
-	if graft.get("back") == "wings": _wing(Vector2(8, hy - s.wa), flap * 0.9 + 0.1, Color("46342a"))
-	if graft.get("back") in ["terawings", "pwings"]: Eras.back_under(self, Vector2(5, hy - s.wa), c)
-	if graft.get("back") == "flywings": Swamp.wings(self, Vector2(4, hy - s.wa), 58, t * (44 if air else 5))
-	leg(Vector2(-L + 4, hy), foot_at(-L + 4, PI, false), -0.9, rc.darkened(0.22), true)
-	leg(Vector2(L - 4, hy), foot_at(L - 4, 0.6, true), 0.8, fc.darkened(0.22), true, fat)
+	var fc := Eras.worn_col(top("claws"), c)      # front and hind leg colours change with grafts
+	var fat: float = FAT.get(top("claws"), 1.0)
+	var old := under("claws")      # with two parts on a slot, the far leg wears the older one
+	Eras.back_under(self, Vector2(5, hy - s.wa), c)
+	leg(Vector2(-L + 4, hy), foot_at(-L + 4, PI, false), -0.9, Eras.worn_col(under("legs"), c).darkened(0.22), true)
+	leg(Vector2(L - 4, hy), foot_at(L - 4, 0.6, true), 0.8, Eras.worn_col(old, c).darkened(0.22), true, FAT.get(old, 1.0))
+	if old != top("claws"): _hand(old, Vector2(L - 4, hy), foot_at(L - 4, 0.6, true), false)
 	_tail(Vector2(-L - s.wa * 0.5, body_pts("")[0].y - 3), c)
 	shape(body_pts(""), c)
 	_marks("")
-	if graft.get("back") == "plates": Swamp.plates(self, -L * 0.9, L * 0.7, hy - s.wa * 0.85, 15, Color("b5522a"))
-	if graft.get("legs") == "pedelegs": Swamp.many_legs(self, -L * 0.95, L * 0.3, hy + s.wa * 0.4, 6, Color("6b321d"), 5)
-	if graft.get("back") == "hide":
+	if wears("plates"): Swamp.plates(self, -L * 0.9, L * 0.7, hy - s.wa * 0.85, 15, Color("b5522a"))
+	if wears("pedelegs"): Swamp.many_legs(self, -L * 0.95, L * 0.3, hy + s.wa * 0.4, 6, Color("6b321d"), 5)
+	if wears("hide"):
 		for i in 8:
 			var x := lerpf(-L * 1.05, L, i / 7.0)
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 6, hy - s.wa * 1.0), Vector2(x + 6, hy - s.wa * 1.0), Vector2(x - 1, hy - s.wa * 1.0 - 13)]), Color("3d5239"))
 			draw_circle(Vector2(x, hy - s.wa * 0.8), 5, Color("64805a"))
-	if graft.get("back") == "fin": shape(PackedVector2Array([Vector2(-14, hy - s.wa * 0.9), Vector2(-20, hy - s.wa - 27), Vector2(12, hy - s.wa * 1.05)]), Color("6f8794"), false)
-	leg(Vector2(-L, hy), foot_at(-L, 0, false), -0.9, rc)
+	if wears("fin"): shape(PackedVector2Array([Vector2(-14, hy - s.wa * 0.9), Vector2(-20, hy - s.wa - 27), Vector2(12, hy - s.wa * 1.05)]), Color("6f8794"), false)
+	leg(Vector2(-L, hy), foot_at(-L, 0, false), -0.9, Eras.worn_col(top("legs"), c))
 	var ff := foot_at(L, PI + 0.6, true)
 	if swipe > 0:
 		var a := aim.angle() + lerpf(1.1, -1.3, swipe)
 		ff = Vector2(L, hy) + Vector2.from_angle(a) * s.H * 1.2
 	leg(Vector2(L, hy), ff, 0.8, fc, true, fat)
-	if graft.get("claws") in ["pincers", "queenclaw"]: Swamp.pincer(self, Vector2(L, hy) + (ff - Vector2(L, hy)).limit_length(s.H * 1.24) + Vector2(3, -4), 7.0 if fat < 1.2 else 10.0, 0.5 if swipe > 0 else 0.15, (ff - Vector2(L, hy)).angle() if swipe > 0 else 0.1, fc)
-	if graft.get("back") == "wings": _wing(Vector2(3, hy - s.wa), flap, Color("6d5340"))
-	if graft.get("back") in ["terawings", "pwings", "blubber", "shield"]: Eras.back_over(self, Vector2(2, hy - s.wa), s.L, s.wa)
-	if graft.get("claws") in ["calipers", "sickle"]: Eras.hand_over(self, Vector2(L, hy) + (ff - Vector2(L, hy)).limit_length(s.H * 1.24) + Vector2(4, -4), (ff - Vector2(L, hy)).angle(), s.lw * 0.9)
+	_hand(top("claws"), Vector2(L, hy), ff, swipe > 0)
+	Eras.back_over(self, Vector2(2, hy - s.wa), s.L, s.wa, ["plates", "hide", "fin"])
 	if not graft.is_empty():
 		if graft.has("claws"): _seam(Vector2(L + 1, hy - 3), s.lw * 0.95, 0.2)
 		if graft.has("legs"): _seam(Vector2(-L, hy - 2), s.lw * 0.9, -0.2)
@@ -242,6 +234,13 @@ func _draw() -> void:
 	else:
 		if graft.has("head"): _seam(neck() + Vector2(-s.hs * 0.55, 5), s.hs * 0.7, PI / 2)
 		_head(Transform2D(head_rot, neck()))
+
+# What a worn part puts on the end of a front leg.
+func _hand(id: String, from: Vector2, foot: Vector2, cut: bool) -> void:
+	var d := foot - from
+	var p := from + d.limit_length(s.H * 1.24)
+	if id in ["pincers", "queenclaw"]: Swamp.pincer(self, p + Vector2(3, -4), 7.0 if id == "pincers" else 10.0, 0.5 if cut else 0.15, d.angle() if cut else 0.1, Eras.worn_col(id, BONE))
+	if id in ["calipers", "sickle"]: Eras.hand_over(self, p + Vector2(4, -4), d.angle(), s.lw * 0.9, id)
 
 func _stump(p: Vector2, r: float) -> void:
 	# ragged skin, a rim of fat, wet muscle, a snapped bone, then strings of sinew that swing and drip
@@ -289,22 +288,27 @@ func _seam(p: Vector2, r: float, a: float) -> void:
 	draw_line(p + u * r * 0.4, p + u * r * 0.4 + Vector2(0, 9 + sin(t * 1.7) * 3), BLOOD, 2.4, true)
 
 func _tail(p: Vector2, c: Color) -> void:
-	if graft.get("tail") == "sting":
+	var ids: Array = graft.get("tail", [""])
+	for i in ids.size(): _one_tail(p, c, ids[i], (i - (ids.size() - 1) / 2.0) * 0.55)
+
+func _one_tail(p: Vector2, c: Color, id: String, tilt: float) -> void:
+	if id == "sting":
 		Swamp.stinger(self, p, 34, 10, sting, Color("a8642c").lerp(Color.WHITE, flash * 0.85))
 		return
-	if graft.get("tail") == "ribbon":
-		for i in 3: Eras.ribbon(self, p, 58, PI - 0.35 + i * 0.35, Color("8a705a"))
+	if id == "ribbon":
+		for i in 3: Eras.ribbon(self, p, 58, PI + tilt - 0.35 + i * 0.35, Color("8a705a"))
 		return
-	var croc: bool = s.head in ["croc", "amph"] or graft.get("tail") in ["tail", "eeltail", "mosatail"]
-	var tl: float = 66.0 if graft.has("tail") else float(s.tail)
-	var tw: float = {"tail": 17.0, "leotail": 9.0, "eeltail": 24.0, "mosatail": 26.0}.get(graft.get("tail", ""), float(s.tw))
-	if graft.has("tail"): c = Color({"tail": "64805a", "eeltail": "66785c", "mosatail": "35606e"}.get(graft.tail, "c9cfd8")).lerp(Color.WHITE, flash * 0.85)
+	var croc: bool = s.head in ["croc", "amph"] or id in ["tail", "eeltail", "mosatail"]
+	var tl: float = 66.0 if id != "" else float(s.tail)
+	var tw: float = {"tail": 17.0, "leotail": 9.0, "eeltail": 24.0, "mosatail": 26.0}.get(id, float(s.tw))
+	if id != "": c = Color({"tail": "64805a", "eeltail": "66785c", "mosatail": "35606e"}.get(id, "c9cfd8")).lerp(Color.WHITE, flash * 0.85)
 	var n := 9
 	var up := PackedVector2Array()
 	var dn := PackedVector2Array()
 	var q := p
 	var a := PI - (0.5 if s.head == "cat" else -0.25)
 	if croc: a = PI - 0.12
+	a += tilt
 	for i in n:
 		var k := float(i) / (n - 1)
 		var w: float = tw * (1 - k * 0.8) if s.head != "dog" else s.tw * (0.5 + sin(k * PI) * 0.7) * (1.05 - k)
@@ -360,15 +364,15 @@ func _head(m: Transform2D) -> void:
 	var d := col("d")
 	var base := draw_t
 	draw_set_transform_matrix(base * m)
-	if kind == "lion" or graft.get("head") == "mane":
+	if kind == "lion" or wears("mane"):
 		var mane := PackedVector2Array()
 		for i in 16: mane.append(Vector2.from_angle(i * TAU / 16) * r * (1.9 if i % 2 else 1.5) + Vector2(-r * 0.4, r * 0.25))
 		shape(mane, Color("4a2b14").lerp(Color.WHITE, flash * 0.8), false)
 	if Eras.new_head(self, r, base * m) or s.head == "dino":
-		if graft.get("head") != "rexjaws":
-			if graft.get("head") == "maw": Swamp.maw(self, Vector2.ZERO, r / 13.0, Color("66785c").lerp(Color.WHITE, flash * 0.85), Color("3b4a38"))
+		if not wears("rexjaws"):
+			if wears("maw"): Swamp.maw(self, Vector2.ZERO, r / 13.0, Color("66785c").lerp(Color.WHITE, flash * 0.85), Color("3b4a38"))
 			else: Eras.dino_head(self, base * m)
-			Eras.on_head(self, r)
+		Eras.on_head(self, r)
 		draw_set_transform_matrix(base)
 		return
 	if kind == "apex":   # every body you have worn left something
@@ -380,11 +384,12 @@ func _head(m: Transform2D) -> void:
 	var flat: bool = s.head in ["croc", "amph"]
 	var rows: bool = s.head == "croc"
 	var tooth := 1.0
-	if graft.get("head") == "jaws": d = Color("64805a"); long = 2.1; rows = true
-	elif graft.get("head") == "packjaws": d = Color("737d8c"); tooth = 1.5
-	elif graft.get("head") == "fangs": d = Color("6a7486"); tooth = 1.7
-	elif graft.get("head") == "maw":
+	if wears("jaws"): d = Color("64805a"); long = 2.1; rows = true
+	if wears("packjaws"): d = Color("737d8c"); tooth = 1.5
+	if wears("fangs"): d = Color("6a7486"); tooth = 1.7
+	if wears("maw"):
 		Swamp.maw(self, Vector2.ZERO, r / 15.0, Color("66785c").lerp(Color.WHITE, flash * 0.85), Color("3b4a38"))
+		Eras.on_head(self, r)
 		draw_set_transform_matrix(base)
 		return
 	if s.head == "amph":
@@ -417,7 +422,7 @@ func _head(m: Transform2D) -> void:
 		for i in 3: draw_line(Vector2(-r * (0.1 + i * 0.28), -r * 0.8), Vector2(-r * (0.05 + i * 0.22), -r * 0.35), INK, 2.5, true)
 		draw_line(Vector2(-r * 0.3, r * 0.3), Vector2(r * 0.1, r * 0.1), INK, 2.0, true)
 	var eye := Vector2(r * 0.4, -r * 0.32)
-	if graft.get("head") == "eyes":
+	if wears("eyes"):
 		Swamp.bug_eye(self, Vector2(r * 0.25, -r * 0.45), r * 0.62, Color("ff6a3c"))
 		draw_set_transform_matrix(base)
 		return

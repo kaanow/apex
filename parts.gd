@@ -1,8 +1,8 @@
 class_name Parts
-# Body parts torn from other predators. One can be worn in each slot.
+# Body parts torn from other predators. One can be worn in each slot, on top of the heirlooms.
 const SLOTS := ["head", "claws", "legs", "back", "tail"]
 const TITLE := {"head": "Head", "claws": "Claws", "legs": "Legs", "back": "Back", "tail": "Tail"}
-# era: the era it drops in, modern if not given. After an era you keep one part, the heirloom, and lose the rest.
+# era: the era it drops in, modern if not given. After an era you keep one part, the heirloom, always on from then, and lose the rest.
 # icon: which piece of which animal stands for it
 const ALL := {
 	"fangs": {name = "Wolf Fangs", from = "wolf", slot = "head", does = "Wounds bleed for 1 extra damage", icon = "head"},
