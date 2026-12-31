@@ -628,6 +628,7 @@ func late() -> void:
 	e = fresh(["jaws", "rexjaws"], "croc", 70.0, 40); pl.heirs = ["jaws"]; pl.wear("jaws"); pl.worn = {head = "rexjaws"}
 	var bites: Array = []
 	for q in 11: pl.position = Vector2(e.position.x - 70, e.position.y); pl.combo = q; a = e.hp; claws(1); bites.append(int(a - e.hp))
+	e = fresh(["giantpaws", "sickle"], "croc"); e.max_hp = 20; pl.heirs = ["giantpaws"]; pl.worn = {claws = "sickle"}; claws(1); ok("what a part says is what it adds", e.hp == 15, e.hp)
 	ok("two jaws keep their own count", bites == [1, 1, 3, 5, 1, 3, 1, 5, 3, 1, 1], bites)
 	fresh(["hide", "shield"]); pl.heirs = ["hide"]; pl.worn = {back = "shield"}; pl.hp = 5
 	for q in 3: pl.inv = 0; game.hurt(Vector2.RIGHT)

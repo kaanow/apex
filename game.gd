@@ -404,7 +404,7 @@ class Help extends Node2D:
 			["Body parts", "Tap Body to change what you wear. Kept parts are always on", "I or Tab to change what you wear. Kept parts are always on", "View to change what you wear. Kept parts are always on"] if pl.owned.size() > 0 else ["Body parts", "Torn from your kills. Wear them for new abilities"],
 			["Pause", "The button at the top right", "Esc or P", "Menu"]]
 		all = all.filter(func(q): return q.size() > 0)
-		if pl.has("talons"): all[5][1] += ". Eagle Talons hit for 3"
+		if pl.has("talons"): all[5][1] += ". Eagle Talons add 2 damage"
 		if pl.has("pedelegs"): all[2] = ["Climb", "Walk into a wall. Let go to hang still, up or down to crawl, jump to leap off"]
 		if pl.has("wings"): all[1] = ["Jump", all[1][n + 1] + ". Again in the air for a wingbeat"]
 		if game.desktop: all.append(["Fullscreen", "Ctrl+Cmd+F, or the menu" if OS.has_feature("macos") else "F11, or the menu"])
@@ -1115,7 +1115,7 @@ func claw(r: Rect2, d: Vector2, dmg := 1) -> bool:
 	var got := false
 	for e in enemies.duplicate():
 		if r.intersects(e.box()): 
-			if player.has("rexjaws") and not got and player.combo % 4 == 3: dmg = maxi(5, dmg + 2); sfx.play("crunch", 4, 0.7)
+			if player.has("rexjaws") and not got and player.combo % 4 == 3: dmg += 4; sfx.play("crunch", 4, 0.7)
 			if player.has("jaws") and not got and player.combo % 3 == 2: dmg += 2; sfx.play("crunch", 3)
 			got = true; hit(e, dmg, d)
 	for s in shots.duplicate():
@@ -1139,7 +1139,7 @@ func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 		sfx.play("hit", -2, 2.6); fx.dust(e.position - Vector2(signf(e.position.x - player.position.x) * e.hw * 0.7, e.hh * 0.6), 7, Color("ffe2a6"), 260)
 		return
 	if player.has("pincers") and not bleeding and not e.big(): e.held = 0.7
-	if player.has("sickle") and not bleeding and e.hp == e.max_hp: dmg = maxi(3, dmg + 1)
+	if player.has("sickle") and not bleeding and e.hp == e.max_hp: dmg += 2
 	e.hp -= dmg
 	if player.has("sabres") and e.big() and not e.boss and e.hp <= e.max_hp * 0.25: e.hp = 0
 	if player.has("fangs") and not bleeding and e.bleed <= 0: e.bleed = 1.1
@@ -1339,7 +1339,7 @@ func gain(id: String, quiet := false) -> void:
 	player.owned.append(id)
 	if not player.worn.has(p.slot): player.wear(id)
 	if quiet: return
-	hint = "%s. %s%s" % [p.name.to_upper(), "In the air, %s to hit for 3" % pad.word("dive") if id == "talons" else p.does, "" if player.has(id) else ". %s to wear" % pad.word("body")]
+	hint = "%s. %s%s" % [p.name.to_upper(), "+2 damage when you %s in the air" % pad.word("dive") if id == "talons" else p.does, "" if player.has(id) else ". %s to wear" % pad.word("body")]
 	hint_t = 4.5
 	save_game()
 	sfx.play("squelch", 2); sfx.play("heal")
