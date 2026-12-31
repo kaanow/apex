@@ -1,7 +1,7 @@
 class_name Enemy extends Node2D
 const HP := {"wolf": 3, "eagle": 2, "croc": 6, "lion": 8, "bear": 62, "polar": 24, "komodo": 5, "shark": 4, "leopard": 5,
 	"fly": 2, "scorp": 3, "pede": 5, "gulper": 4, "queen": 46,
-	"rap": 3, "carno": 8, "ptero": 2, "mosa": 6, "rex": 58, "dire": 3, "smilo": 7, "tera": 3, "seal": 5, "shortface": 54, "flyer": 3, "handler": 5, "selenite": 8, "tripod": 150}
+	"rap": 3, "carno": 8, "ptero": 2, "mosa": 6, "rex": 58, "dire": 3, "smilo": 7, "tera": 3, "seal": 5, "shortface": 54, "flyer": 3, "handler": 5, "selenite": 8, "tripod": 125}
 # Seconds to come about when the player gets behind it. It cannot attack until it has.
 const TURN := {"wolf": 0.45, "eagle": 0.35, "croc": 0.8, "lion": 0.55, "bear": 0.4, "polar": 0.35, "komodo": 0.75, "shark": 0.35, "leopard": 0.35,
 	"fly": 0.4, "scorp": 0.6, "pede": 0.9, "gulper": 0.4, "queen": 0.55,
@@ -210,6 +210,8 @@ func _hunter(dt: float, d: Vector2) -> void:
 				vel.x *= 0.2
 				go("rest", {"wolf": 0.5, "croc": 0.85, "lion": 0.55, "komodo": 0.9, "leopard": 0.35, "scorp": 0.7, "pede": 1.1, "rap": 0.42, "carno": 0.9, "dire": 0.45, "smilo": 0.6, "handler": 0.7, "selenite": 1.2}[kind])
 				if kind in ["leopard", "smilo"] and last != "leap" and absf(d.x) < 330 and signf(d.x) == face: last = "leap"; go("wind", 0.22)   # a second spring
+				elif last != "again" and signf(d.x) == face and absf(d.x) < 260 and randf() < 0.17 * game.player.heirs.size():   # later prey strikes twice
+					last = "again"; go("wind", 0.3)
 				else: last = ""
 		"rest":
 			vel.x = move_toward(vel.x, 0, 1500 * dt); art.jaw = 0.25
@@ -304,7 +306,9 @@ func _flyer(dt: float, d: Vector2) -> void:
 				game.shots.append([from, (game.player.position - Vector2(0, 26) - from).normalized() * 430, "bolt", 1.8])
 				game.sfx.play("dash", -4, 2.4); vel = Vector2(-face * 160, 0); go("act", 0.25)
 		"act":
-			if tm <= 0: cd = randf_range(1.2, 1.9); go("idle", 0)
+			if tm <= 0:
+				if stabs < 1 and game.player.heirs.size() > 3: stabs += 1; go("wind", 0.3)   # a second bolt
+				else: stabs = 0; cd = randf_range(1.2, 1.9); go("idle", 0)
 	game.level.slide(self, dt)
 	art.rotation = lerp_angle(art.rotation, clampf(vel.x / 1200, -0.2, 0.2), minf(1, dt * 9))
 

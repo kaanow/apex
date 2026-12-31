@@ -21,7 +21,7 @@ var shots: Array = []      # rocks and shockwaves: [pos, vel, kind, life]
 var mode := "title"        # title, pass (between eras), play, pause, body, heir (choosing what to keep), kill, help, dead, won
 var pass_t := 0.0
 var pass_note := ""
-var other := {}            # a second hunt, set aside when a new one starts
+var other := {}            # an earlier hunt, kept in the save but no longer on the menu
 var den := 0
 var cp_area := 0           # where you wake: area and den
 var rested := -1
@@ -224,6 +224,8 @@ class Front extends Node2D:
 			elif s[2] == "smoke":
 				if s[1].y > 0: draw_line(s[0] - Vector2(0, 26), s[0], Color("aebcc2"), 14, true)
 				else: for k in 7: draw_circle(s[0] + Vector2((k - 3) * 15 + sin(game.clock * 2 + k) * 5, -14 - (k * 5 % 3) * 11), 24 * minf(1, s[3] * 2), Color(0.02, 0.02, 0.03, 0.85))
+			elif s[2] == "puff":
+				for k in 6: draw_circle(s[0] + Vector2((k - 2.5) * 13 + sin(game.clock * 3 + k) * 5, -14 - (k * 5 % 3) * 13), 20 * minf(1, s[3] * 2), Color(0.02, 0.02, 0.03, 0.8))
 			elif s[2] in ["bolt", "back", "blade"]:
 				var u: Vector2 = s[1].normalized()
 				var c := Color("ff9a4a") if s[2] == "blade" else Color("ffd98a") if s[2] == "back" else Color("ffb060")
@@ -503,7 +505,7 @@ class Body extends Node2D:
 			var r: Rect2 = bs[id]
 			var wide := r.size.x > 250
 			var sp: Dictionary = Beast.SPEC[b.kind]
-			var span: float = {"head": sp.hs * 3.4, "leg": sp.H * 1.0 + sp.lw, "tail": sp.tail * 1.1, "wing": 60.0, "front": sp.L * 0.8, "torso": sp.L}[b.only]
+			var span: float = {"head": sp.hs * 3.4, "leg": sp.H * 1.0 + sp.lw, "tail": sp.tail * 1.1, "wing": 60.0, "front": sp.L * 0.8, "torso": sp.L, "walk": 46.0, "arm": 74.0}[b.only]
 			if b.kind in ["scorp", "queen"] and b.only == "leg": span = sp.ch * 3.4
 			elif b.kind == "pede": span = 27.0 if b.only == "leg" else 56.0
 			b.scale = Vector2.ONE * (54.0 if wide else 27.0) / span * (0.8 if sp.head == "dino" and b.only == "head" else 1.0)
@@ -511,6 +513,8 @@ class Body extends Node2D:
 			if b.kind in ["scorp", "queen"] and b.only == "leg": b.position.x -= 14 if wide else 10
 			if b.kind == "pede": b.position.y += 12 * b.scale.y
 			if b.only in ["tail", "wing"]: b.position.x += 18 if b.kind != "scorp" else 2
+			if b.only == "tail" and b.kind in ["gulper", "tera", "flyer", "rap"]: b.scale *= {"gulper": 0.75, "tera": 0.7, "flyer": 0.55, "rap": 0.8}[b.kind]; b.position.x -= {"gulper": 6, "tera": 6, "flyer": 0, "rap": 0}[b.kind]
+			if b.only == "wing" and b.kind == "flyer": b.scale *= 1.5
 			if b.kind == "handler" and b.only == "tail": b.position.x -= 34 if wide else 22; b.scale *= 0.75
 		queue_redraw()
 	func _draw() -> void:
@@ -665,8 +669,9 @@ func bring(k: int) -> Enemy:
 	if e.swims(): e.pool = level.pool_at(s[1], s[2] - 1)
 	actors.add_child(e); actors.move_child(e, 0)
 	enemies.append(e)
-	if e.boss:   # heirlooms are always on, so guardians get a tenth more life for each
-		boss = e; e.max_hp = int(e.max_hp * (1 + 0.1 * player.heirs.size())); e.hp = e.max_hp
+	# Heirlooms are always on, so each one toughens what is still to come.
+	e.max_hp = ceili(e.max_hp * (1 + (0.1 if grown(e) else 0.2) * player.heirs.size())); e.hp = e.max_hp
+	if e.boss: boss = e
 	return e
 
 # After a rest: the ones too close to you wait until you have moved off.
@@ -733,7 +738,6 @@ func menu() -> Array:   # [id, label]
 			m.append(["help", "How to play"])
 			if not saved.is_empty():
 				m.push_front(["continue", "Continue"])
-				if saved.has("other"): m.insert(1, ["other", "Other hunt: %s" % Level.NAMES[int(saved.other.area)]])
 			if desktop: m.append_array([["full", full_label()], ["exit", "Quit"]])
 			return m
 		"pause":
@@ -767,17 +771,12 @@ func choose(id: String) -> void:
 	match id:
 		"continue": load_save(saved)
 		"new":
-			if saved.has("other") and not sure: sure = true; return   # with two hunts, the current one makes way
+			if not saved.is_empty() and not sure: sure = true; return
 			sure = false
-			if not saved.is_empty():
-				other = saved.other if saved.has("other") else saved
+			if not saved.is_empty() and not saved.has("other"): other = saved   # out of sight, but not lost
+			elif saved.has("other"): other = saved.other
 			player.owned = []; player.worn = {}; player.dress(); luck = 0
 			restart(); save_game(); begin("")
-		"other":   # swap the two hunts
-			var o: Dictionary = saved.other.duplicate()
-			var mine := saved.duplicate()
-			mine.erase("other"); o.other = mine
-			load_save(o); save_game()
 		"resume": mode = "play"
 		"help": help.from = mode; help.sel = sel; mode = "help"; return
 		"den": respawn()
@@ -872,7 +871,7 @@ func step(dt: float) -> void:
 				if e.bleed <= 0:
 					hit(e, 1, Vector2.UP, true)
 					if mode != "play" or e.is_queued_for_deletion(): continue
-			if absf(e.position.x - player.position.x) < 1100 and absf(e.position.y - player.position.y) < 700: e.step(ed)
+			if absf(e.position.x - player.position.x) < 1100 and absf(e.position.y - player.position.y) < 700: e.step(ed * pace(e))
 		_shots(ed)
 		_loot(dt)
 		_contact()
@@ -1006,6 +1005,14 @@ func ascend(id: String) -> void:
 	sfx.play("roar", 0, 0.7)
 	begin("" if id == "" else "%s is part of you now." % Parts.ALL[id].name)
 
+# The world answers what you have become: for each heirloom, everything moves and strikes 7% faster.
+# Guardians after the modern ones were made for a grown hunter, so they gain less.
+func pace(e: Enemy = null) -> float:
+	return 1 + (0.02 if e and grown(e) else 0.07) * player.heirs.size()
+
+func grown(e: Enemy) -> bool:
+	return e.boss and e.kind not in ["bear", "polar"]
+
 func _contact() -> void:
 	if player.inv > 0 or player.dash_t > 0 or player.slam or mode != "play": return
 	var b := player.box()
@@ -1013,19 +1020,24 @@ func _contact() -> void:
 		if e.stag > 0 or e.flipped > 0 or e.held > 0 or (e.move == "stride" and e.st == "act"): continue   # a stride goes over your head
 		if (e.strike.has_area() and e.strike.intersects(b)) or e.box().grow(-5 if not e.boss else -16).intersects(b):
 			if turned(e): return
-			hurt(Vector2(signf(player.position.x - e.position.x), -0.6), false, 2 if e.boss and heavy() else 1); return
+			hurt(Vector2(signf(player.position.x - e.position.x), -0.6), false, force(e.boss)); return
 	for s in shots:
-		if s[2] in ["blade", "back"] or (s[2] == "meteor" and s[0].y < s[4] + 20): continue
+		if s[2] in ["blade", "back", "puff"] or (s[2] == "meteor" and s[0].y < s[4] + 20): continue
 		if Rect2(s[0] - Vector2(16, 26), Vector2(32, 34)).intersects(b):
-			hurt(Vector2(signf(s[1].x), -0.6)); return
+			hurt(Vector2(signf(s[1].x), -0.6), false, force(false)); return
 
-# After three eras of hearts, guardians hit for 2.
+# After three eras of hearts, guardians hit for 2. See force().
 func heavy() -> bool:
 	return player.can_roar or player.can_twice
 
+# What a blow costs you. With three heirlooms ordinary animals hit for 2 as well, and with four guardians hit for 3.
+func force(guardian: bool) -> int:
+	if guardian: return 3 if player.heirs.size() >= 4 else 2 if heavy() else 1
+	return 2 if player.heirs.size() >= 3 else 1
+
 # A claw thrown in the moment something strikes turns it aside.
 func turned(e: Enemy) -> bool:
-	if not player.can_deflect or player.art.swipe < 0.35 or e.st != "act" or signf(e.position.x - player.position.x) != player.face: return false
+	if not (player.can_deflect or player.has("brain")) or player.since > 0.108 * (1 + player.count(["brain"])) or e.st != "act" or signf(e.position.x - player.position.x) != player.face: return false
 	player.inv = 0.4; player.blood = minf(100, player.blood + 10)
 	player.vel.x = -player.face * 240; player.lock = 0.1
 	sfx.play("hit", 3, 2.8); shake = 8; frozen = 0.1
@@ -1062,13 +1074,19 @@ func hurt(dir: Vector2, spikes := false, much := 1) -> void:
 		sfx.play("hit", 0, 0.6); shake = 6
 		fx.dust(player.position - Vector2(0, 26), 16, Color("7f9f72"), 260)
 		return
+	if not spikes and player.has("fan") and randf() < 0.2:
+		player.inv = 0.6; sfx.play("swipe", 0, 1.8); fx.dust(player.position - Vector2(0, 30), 12, Color("3f7f9a"), 260)
+		return
 	player.hp -= much
 	player.inv = 1.2
 	player.dash_t = 0; player.slam = false
 	rumble(70)
 	sfx.play("hurt"); shake = 12; red = 1; frozen = 0.09
 	fx.spray(player.position - Vector2(0, 24), dir, 22)
-	player.vel = Vector2(dir.x * 380, -380); player.lock = 0.18
+	if not player.has("scorplegs"): player.vel = Vector2(dir.x * 380, -380); player.lock = 0.18
+	if player.has("spines") and player.hp > 0 and not spikes:
+		fx.arc(player.position - Vector2(0, 26), 0.0 if dir.x < 0 else PI, 90)
+		for e in enemies.duplicate(): if e.stag <= 0 and e.box().grow(70).has_point(player.position - Vector2(0, 26)): hit(e, 3, -dir, true)
 	if player.hp <= 0:
 		mode = "dead"; deaths += 1; cap_t = 0; sel = 0
 		player.visible = false
@@ -1105,6 +1123,13 @@ func slam(p: Player) -> void:
 	if broke: p.floor_ = false; p.vel.y = 120
 	elif met and not p.floor_: p.vel.y = -560; p.dash_ok = true; p.air_jump = true
 
+# Machine Legs: a hard landing hits whatever stands close.
+func stomp(p: Player) -> void:
+	var r := Rect2(p.position + Vector2(-90, -50), Vector2(180, 62))
+	for s in [-1, 1]: fx.arc(p.position + Vector2(0, -8), 0.0 if s > 0 else PI, 64)
+	shake = maxf(shake, 4); sfx.play("boom", -9, 1.5)
+	for e in enemies.duplicate(): if e.stag <= 0 and r.intersects(e.box()): hit(e, 1, Vector2(signf(e.position.x - p.position.x), -0.3), true)
+
 func break_wood(p: Vector2) -> bool:
 	var gone := level.smash(int(p.x / T), int(p.y / T))
 	for q in gone: fx.dust(q, 12, Color("8a5a30"), 300)
@@ -1140,12 +1165,13 @@ func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 		return
 	if player.has("pincers") and not bleeding and not e.big(): e.held = 0.7
 	if player.has("sickle") and not bleeding and e.hp == e.max_hp: dmg += 2
+	if player.has("condorclaws") and not bleeding and e.hp < e.max_hp * 0.5: dmg += 1
 	e.hp -= dmg
 	if player.has("sabres") and e.big() and not e.boss and e.hp <= e.max_hp * 0.25: e.hp = 0
 	if player.has("fangs") and not bleeding and e.bleed <= 0: e.bleed = 1.1
 	e.art.flash = 1.0
 	if player.has("frost") and not bleeding: e.chill = 1.5
-	player.blood = minf(100, player.blood + (0 if bleeding else 11 + 8 * player.count(["mane"]) + 11 * player.count(["ribbon"])))
+	player.blood = minf(100, player.blood + (0 if bleeding else 11 + 4 * player.count(["mane"]) + 6 * player.count(["ribbon"])))
 	player.art.gore = minf(1, player.art.gore + 0.07)
 	var at := e.position + Vector2(clampf(player.position.x - e.position.x, -e.hw * 0.7, e.hw * 0.7), -e.hh * 0.55)
 	fx.spray(at, (d + Vector2(0, -0.35)).normalized(), 16, 420.0, 0.7, e.kind)
@@ -1175,7 +1201,7 @@ func die(e: Enemy, d: Vector2) -> void:
 	if e.glass: fx.dust(e.position - Vector2(0, e.hh * 0.5), 26, Color("8fe9e0"), 420); sfx.play("crunch", 0, 2.2)
 	sfx.play("crunch"); sfx.play("squelch", 3, 0.8)
 	shake = 11; frozen = 0.08
-	player.blood = minf(100, player.blood + 12)
+	player.blood = minf(100, player.blood + 12 + 15 * player.count(["diretail"]))
 	player.art.gore = minf(1, player.art.gore + 0.2)
 
 func ate() -> void:   # the gulper's maw feeds you
@@ -1378,6 +1404,9 @@ func _shots(dt: float) -> void:
 		s[0] += s[1] * dt
 		if (s[2] in ["ice", "venom"] or (s[2] == "rock" and s[0].y > level.arena.position.y + T)) and level.solid(s[0] + Vector2(0, 14)):
 			fx.dust(s[0], 14); sfx.play("hit", -6, 0.6); continue
+		if s[2] == "puff":
+			for e in enemies.duplicate():
+				if e not in s[4] and e.stag <= 0 and e.box().grow(26).has_point(s[0] - Vector2(0, 24)): s[4].append(e); hit(e, 1, Vector2(signf(e.position.x - s[0].x), 0), true)
 		if s[2] == "meteor" and s[0].y > s[5] - 12:
 			fx.dust(s[0], 22, Color("ff8f2a"), 320); sfx.play("boom", -8, 1.4); shake = maxf(shake, 4); continue
 		if s[2] in ["bolt", "blade", "back"]:

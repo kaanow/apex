@@ -107,26 +107,21 @@ func tiles(x: int, y: int, w: int, h: int) -> Rect2:
 	return Rect2(x * T, y * T, w * T, h * T)
 
 func _cavern() -> void:
-	carve(2, 20, 23, 8); put(14, 26, 3, 2, 1); put(20, 25, 3, 3, 1)
+	carve(2, 20, 23, 8); put(13, 25, 4, 1, 2)
 	carve(25, 18, 26, 10); put(36, 25, 4, 1, 2); put(42, 22, 4, 1, 2)
-	carve(51, 6, 8, 22)          # shaft up
-	put(51, 25, 3, 1, 2); put(56, 22, 3, 1, 2); put(51, 19, 3, 1, 2); put(56, 16, 3, 1, 2); put(51, 13, 3, 1, 1)
-	carve(32, 6, 19, 7)          # pounce shrine, guarded
+	carve(51, 6, 8, 22)          # shaft up to the heart
+	put(51, 25, 3, 1, 2); put(56, 22, 3, 1, 2); put(51, 19, 3, 1, 2); put(56, 16, 3, 1, 2); put(51, 13, 3, 1, 2)
 	carve(59, 8, 8, 4)           # hidden heart
 	carve(59, 19, 26, 9); carve(65, 28, 7, 5); put(65, 32, 7, 1, 3)   # spike pit: needs the pounce
 	carve(85, 15, 24, 13); put(89, 25, 4, 1, 2); put(95, 22, 5, 1, 2); put(98, 26, 3, 2, 1)
 	carve(109, 24, 12, 4)
 	dens = [at(6, 28), at(79, 28)]
-	shrine = at(35, 13)
+	shrine = at(62, 28)          # on the way, before the pit: this era's move, or the pounce for a hunt that never learned it
 	hearts = [at(64, 12)]
 	exit_ = tiles(118, 24, 3, 4); back_in = at(115, 28)
-	spawns = [["wolf", 33, 28], ["eagle", 43, 20], ["wolf", 47, 28], ["croc", 41, 13], ["wolf", 62, 28],
-		["wolf", 88, 28], ["eagle", 93, 19], ["croc", 95, 28], ["lion", 105, 28]]
-	signs = [[at(9, 24), "Slide left thumb to run", "A / D to run", "Left stick to run"],
-		[at(15, 22), "JUMP. Hold for height", "Space to jump. Hold for height", "A to jump. Hold for height"],
-		[at(29, 23), "CLAW. Aim with the stick", "J or click to claw. W / S to aim up or down", "X to claw. Aim with the stick"],
-		[at(55, 26), "Jump off walls to climb", "Jump off walls to climb"],
-		[at(62, 23), "Too wide to jump. Climb first", "Too wide to jump. Climb first"]]
+	spawns = [["wolf", 21, 28], ["eagle", 43, 20], ["wolf", 25, 28], ["leopard", 38, 28], ["leopard", 55, 28],
+		["wolf", 87, 28], ["eagle", 93, 19], ["croc", 95, 28], ["lion", 105, 28], ["wolf", 90, 28], ["lion", 47, 28]]
+	signs = [[at(9, 24), "Nothing here remembers what you were", "Nothing here remembers what you were"]]
 
 func _mire() -> void:
 	carve(0, 24, 2, 4); carve(2, 16, 20, 12)
@@ -141,9 +136,7 @@ func _mire() -> void:
 	hearts = [at(51, 34)]
 	exit_ = tiles(127, 12, 3, 4); back_in = at(124, 16)
 	spawns = [["croc", 17, 28], ["shark", 27, 32], ["komodo", 40, 28], ["eagle", 46, 18], ["croc", 51, 28],
-		["shark", 62, 33], ["shark", 69, 32], ["komodo", 98, 16], ["croc", 107, 16], ["komodo", 115, 16, "elite"]]
-	signs = [[at(20, 23), "You can swim. So can they", "You can swim. So can they"],
-		[at(49, 26), "Something glows under the rock", "Something glows under the rock"]]
+		["shark", 62, 33], ["shark", 69, 32], ["komodo", 98, 16], ["croc", 107, 16], ["komodo", 115, 16, "elite"], ["leopard", 47, 28], ["eagle", 90, 12], ["lion", 111, 16]]
 
 func _ridge() -> void:
 	carve(0, 24, 2, 4); carve(2, 20, 18, 8); put(13, 26, 4, 2, 1)
@@ -159,8 +152,7 @@ func _ridge() -> void:
 	exit_ = tiles(127, 24, 3, 4); back_in = at(124, 28)
 	icicles = [[30, 10], [47, 8], [53, 8], [57, 8], [63, 8], [68, 8], [87, 20]]
 	spawns = [["wolf", 18, 28], ["leopard", 27, 28], ["wolf", 36, 28], ["eagle", 33, 15], ["leopard", 47, 16], ["eagle", 58, 11],
-		["leopard", 68, 16], ["wolf", 74, 28], ["polar", 113, 28]]
-	signs = [[at(27, 26), "Mind the ice. It lets go", "Mind the ice. It lets go"]]
+		["leopard", 68, 16], ["wolf", 74, 28], ["polar", 113, 28], ["wolf", 39, 28], ["lion", 88, 28]]
 
 func _throne() -> void:
 	carve(0, 24, 2, 4); carve(2, 20, 16, 8)
@@ -177,7 +169,7 @@ func _throne() -> void:
 	arena = tiles(103, 17, 24, 11)
 	exit_ = tiles(132, 24, 4, 4); back_in = at(130, 28)
 	spawns = [["leopard", 15, 28], ["komodo", 30, 28], ["eagle", 37, 19], ["lion", 45, 28], ["leopard", 60, 13], ["lion", 70, 13, "elite"],
-		["croc", 78, 28], ["wolf", 86, 28], ["wolf", 89, 28], ["bear", 121, 28]]
+		["croc", 78, 28], ["wolf", 86, 28], ["wolf", 89, 28], ["bear", 121, 28], ["leopard", 43, 28], ["eagle", 63, 9], ["lion", 84, 28]]
 	signs = [[at(94, 23), "Something breathes behind the door", "Something breathes behind the door"], [at(131, 23), "The light was not there before", "The light was not there before"]]
 
 # --- the Coal Swamp ---
@@ -202,8 +194,10 @@ func _shallows() -> void:
 		[at(15, 22), "JUMP. Hold for height", "Space to jump. Hold for height", "A to jump. Hold for height"],
 		[at(21, 23), "CLAW. Aim with the stick", "J or click to claw. W / S to aim up or down", "X to claw. Aim with the stick"],
 		[at(31, 22), "You breathe water as well as air", "You breathe water as well as air"],
+		[at(48, 19), "Hold HEAL to turn blood into life", "Hold H to turn blood into life", "Hold Y to turn blood into life"],
 		[at(70, 27), "Jump off walls to climb", "Jump off walls to climb"],
 		[at(97, 11), "Rotten wood. Leap, then SLAM", "Rotten wood. Leap, then SLAM"],
+		[at(87, 23), "Something glows under the floor", "Something glows under the floor"],
 		[at(107, 23), "Claws skid off its plates. Slam it", "Claws skid off its plates. Slam it"]]
 
 func _forest() -> void:
@@ -310,7 +304,7 @@ func _steppe() -> void:
 	icicles = [[13, 17], [20, 17], [60, 20], [66, 20]]
 	spawns = [["dire", 21, 28], ["dire", 26, 28], ["tera", 42, 16], ["smilo", 48, 28], ["dire", 62, 16], ["dire", 88, 28], ["tera", 91, 16],
 		["smilo", 95, 28], ["dire", 110, 28], ["dire", 115, 28]]
-	signs = [[at(24, 22), "The pack is bigger now", "The pack is bigger now"], [at(67, 23), "Frozen shut. Something loud might do it", "Frozen shut. Something loud might do it"]]
+	signs = [[at(12, 21), "Mind the ice. It lets go", "Mind the ice. It lets go"], [at(24, 22), "The pack is bigger now", "The pack is bigger now"], [at(67, 23), "Frozen shut. Something loud might do it", "Frozen shut. Something loud might do it"]]
 
 func _tar() -> void:
 	carve(0, 24, 2, 4); carve(2, 18, 16, 10)

@@ -210,6 +210,7 @@ func _draw() -> void:
 	shape(body_pts(""), c)
 	_marks("")
 	if wears("plates"): Swamp.plates(self, -L * 0.9, L * 0.7, hy - s.wa * 0.85, 15, Color("b5522a"))
+	if wears("scorplegs"): Swamp.many_legs(self, -L * 0.95, L * 0.2, hy + s.wa * 0.3, 3, Color("a8642c"), 8)
 	if wears("pedelegs"): Swamp.many_legs(self, -L * 0.95, L * 0.3, hy + s.wa * 0.4, 6, Color("6b321d"), 5)
 	if wears("hide"):
 		for i in 8:
@@ -240,7 +241,7 @@ func _hand(id: String, from: Vector2, foot: Vector2, cut: bool) -> void:
 	var d := foot - from
 	var p := from + d.limit_length(s.H * 1.24)
 	if id in ["pincers", "queenclaw"]: Swamp.pincer(self, p + Vector2(3, -4), 7.0 if id == "pincers" else 10.0, 0.5 if cut else 0.15, d.angle() if cut else 0.1, Eras.worn_col(id, BONE))
-	if id in ["calipers", "sickle"]: Eras.hand_over(self, p + Vector2(4, -4), d.angle(), s.lw * 0.9, id)
+	if id in ["calipers", "sickle", "wingclaws", "condorclaws", "moonhands"]: Eras.hand_over(self, p + Vector2(4, -4), d.angle(), s.lw * 0.9, id)
 
 func _stump(p: Vector2, r: float) -> void:
 	# ragged skin, a rim of fat, wet muscle, a snapped bone, then strings of sinew that swing and drip
@@ -295,13 +296,16 @@ func _one_tail(p: Vector2, c: Color, id: String, tilt: float) -> void:
 	if id == "sting":
 		Swamp.stinger(self, p, 34, 10, sting, Color("a8642c").lerp(Color.WHITE, flash * 0.85))
 		return
+	if id == "fan": Eras.feathers(self, p, 62, PI + 0.1 + tilt, Color("3f7f9a"), Color("b0793e")); return
+	if id == "condortail": Eras.feathers(self, p, 54, PI + 0.05 + tilt, Color("4a4b56"), Color("22232b")); return
+	if id == "smoke": Eras.pipe(self, p, PI + 0.25 + tilt); return
 	if id == "ribbon":
 		for i in 3: Eras.ribbon(self, p, 58, PI + tilt - 0.35 + i * 0.35, Color("8a705a"))
 		return
 	var croc: bool = s.head in ["croc", "amph"] or id in ["tail", "eeltail", "mosatail"]
 	var tl: float = 66.0 if id != "" else float(s.tail)
-	var tw: float = {"tail": 17.0, "leotail": 9.0, "eeltail": 24.0, "mosatail": 26.0}.get(id, float(s.tw))
-	if id != "": c = Color({"tail": "64805a", "eeltail": "66785c", "mosatail": "35606e"}.get(id, "c9cfd8")).lerp(Color.WHITE, flash * 0.85)
+	var tw: float = {"tail": 17.0, "leotail": 9.0, "eeltail": 24.0, "mosatail": 26.0, "diretail": 24.0}.get(id, float(s.tw))
+	if id != "": c = Color({"tail": "64805a", "eeltail": "66785c", "mosatail": "35606e", "diretail": "8d97a6"}.get(id, "c9cfd8")).lerp(Color.WHITE, flash * 0.85)
 	var n := 9
 	var up := PackedVector2Array()
 	var dn := PackedVector2Array()
@@ -445,6 +449,7 @@ func _bird() -> void:
 		limb(Vector2(0, -12), Vector2(3, 6), 6, 5, Color("d8a531")); _stump(Vector2(0, -12), 5)
 		for i in 3: limb(Vector2(3, 6), Vector2(-7 + i * 10, 14), 4, 2, Color("d8a531"))
 		return
+	if only == "tail": Eras.feathers(self, Vector2(8, 0), 30, PI, c.lightened(0.15), d); _stump(Vector2(8, 0), 6); return
 	if only == "wing":
 		_wing(Vector2.ZERO, 0.5, c); _stump(Vector2.ZERO, 5); return
 	if only == "head":

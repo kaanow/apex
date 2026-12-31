@@ -8,7 +8,8 @@ const GLASS := Color("8fe9e0")
 const LIGHT := Color("fff2b8")
 const KINDS := ["raptor", "rap", "carno", "rex", "ptero", "mosa", "seal", "flyer", "handler", "selenite", "tripod"]
 # Colours of worn claws, legs and tails.
-const TINT := {"sickle": "b0793e", "raplegs": "b0793e", "giantpaws": "8d8276", "snowlegs": "c3c9d2", "calipers": "aebcc2", "stilts": "6f7360", "mosatail": "35606e"}
+const TINT := {"sickle": "b0793e", "raplegs": "b0793e", "giantpaws": "8d8276", "snowlegs": "c3c9d2", "calipers": "aebcc2", "stilts": "6f7360", "mosatail": "35606e",
+	"scorplegs": "a8642c", "bullegs": "9a4636", "sabrelegs": "9c7a5c", "machinelegs": "aebcc2", "wingclaws": "c08a5a", "condorclaws": "4a4b56", "moonhands": "6f7360"}
 
 static func draw(b: Beast) -> void:
 	match b.kind:
@@ -67,6 +68,7 @@ static func _biped(b: Beast) -> void:
 		b.draw_line(p, p + Vector2(-wa * 0.15, wa * (0.75 + 0.2 * (i % 2))), d, lw * 0.36, true)
 	if b.gore > 0.5: b.draw_circle(cs + Vector2(ch * 0.3, ch * 0.5), ch * 0.4 * b.gore, Beast.BLOOD)
 	if b.wears("pedelegs"): Swamp.many_legs(b, -L * 0.4, L * 0.35, hip.y + wa * 0.3, 6, Color("6b321d"), 5)
+	if b.wears("scorplegs"): Swamp.many_legs(b, -L * 0.45, L * 0.3, hip.y + wa * 0.2, 3, Color("a8642c"), 8)
 	back_over(b, Vector2(0, hip.y - wa * 0.85), L, wa)
 	b.leg(hip, b.foot_at(hip.x - 2, 0, false), -0.85, rc); _toe(b, b.foot_at(hip.x - 2, 0, false), lw)
 	b.limb(cs + Vector2(ch * 0.2, 0), nk, ch * 1.15, b.s.hs * 1.05, c)
@@ -155,6 +157,9 @@ static func new_head(b: Beast, r: float, m: Transform2D) -> bool:
 static func on_head(b: Beast, r: float) -> void:
 	if b.wears("horns"): horns(b, r * 1.15)
 	if b.wears("sabres"): sabres(b, r, 1.15)
+	if b.wears("brain"):
+		for i in 3: ribbon(b, Vector2(r * (0.1 + i * 0.3), r * 0.5), r * 1.3, PI / 2 + 0.3 - i * 0.25, SKIN.lightened(0.15), 3)
+		for x in [0.05, 0.75]: b.draw_circle(Vector2(r * x, -r * 0.3), r * 0.42, INK); b.draw_circle(Vector2(r * x, -r * 0.3), r * 0.34, Color("241018")); b.draw_circle(Vector2(r * x + r * 0.09, -r * 0.38), r * 0.14, Color("d8f0b0"))
 	if b.wears("lens"):
 		for q in [[r * 0.72, BRASS], [r * 0.52, INK], [r * 0.44, GLASS], [r * 0.2, LIGHT]]: b.draw_circle(Vector2(r * 0.4, -r * 0.35), q[0], q[1])
 
@@ -174,6 +179,7 @@ static func back_under(b: Beast, at: Vector2, _c: Color) -> void:
 			"terawings": b._wing(p + Vector2(3, 0), flap * 0.9 + 0.1, Color("1c1d24"))
 			"pwings": membrane(b, p + Vector2(3, 0), flap * 0.9 + 0.1, 1.0, Color("6d3f2a"))
 			"flywings": Swamp.wings(b, p, 58, b.t * (44 if b.air else 5))
+			"vanes": vane(b, p + Vector2(5, -3), flap * 0.35, STEEL.darkened(0.35))
 
 static func back_over(b: Beast, at: Vector2, L: float, wa: float, skip := []) -> void:
 	var flap := (sin(b.t * 14) * 0.8 + 0.1) if b.air and b.vy < 0 else 0.75 if b.air else -0.12
@@ -191,6 +197,9 @@ static func back_over(b: Beast, at: Vector2, L: float, wa: float, skip := []) ->
 				for i in 7: b.draw_colored_polygon(PackedVector2Array([p + Vector2((i - 3) * 8 - 6, 1), p + Vector2((i - 3) * 8 + 6, 1), p + Vector2((i - 3) * 8 - 1, -12)]), Color("3d5239"))
 			"blubber": b.shape(PackedVector2Array([p + Vector2(-L * 0.45, wa * 0.5), p + Vector2(-L * 0.3, -wa * 0.55), p + Vector2(L * 0.1, -wa * 0.75), p + Vector2(L * 0.38, -wa * 0.2), p + Vector2(L * 0.3, wa * 0.5)]), Color("8b99a5"))
 			"shield": disc(b, p + Vector2(0, 4), 20)
+			"vanes": vane(b, p, flap * 0.35, STEEL)
+			"spines":
+				for i in 7: b.shape(PackedVector2Array([p + Vector2((i - 3) * L * 0.12 - 5, 4), p + Vector2((i - 3) * L * 0.12 + 5, 4), p + Vector2((i - 3) * L * 0.12 - 7, -20 + absf(i - 3) * 3)]), Color("9a4636") if i % 2 else BONE, false)
 
 static func hand_over(b: Beast, p: Vector2, ang: float, lw: float, id := "?") -> void:
 	if id == "?": id = b.top("claws")
@@ -203,8 +212,36 @@ static func hand_over(b: Beast, p: Vector2, ang: float, lw: float, id := "?") ->
 		"paws", "giantpaws", "frost":
 			b.draw_circle(p, lw * 1.1 + 2, INK); b.draw_circle(p, lw * 1.1, worn_col(id, BONE))
 			for i in 4: b.draw_line(p + Vector2.from_angle(a + (i - 1.5) * 0.4) * lw, p + Vector2.from_angle(a + (i - 1.5) * 0.4) * lw * 1.8, BONE, 3.0, true)
+		"wingclaws":   # three hooks and a rag of wing skin
+			b.shape(PackedVector2Array([p + Vector2(-4, 0), p + Vector2.from_angle(a + 1.9) * lw * 3.2, p + Vector2.from_angle(a + 1.0) * lw * 1.5]), Color("6d3f2a"), false)
+			for i in 3: b.draw_line(p, p + Vector2.from_angle(a + (i - 1) * 0.55) * lw * 2.1, INK, 5.5, true); b.draw_line(p, p + Vector2.from_angle(a + (i - 1) * 0.55) * lw * 2.0, Color("ffe04c"), 2.8, true)
+		"condorclaws":
+			for i in 4: b.draw_line(p, p + Vector2.from_angle(a + (i - 1.5) * 0.45) * lw * 2.2, INK, 6.5, true); b.draw_line(p, p + Vector2.from_angle(a + (i - 1.5) * 0.45) * lw * 2.1, Color("d8584a"), 3.2, true)
+		"moonhands": goad(b, p, a)
 		"talons", "":
 			for i in 3: b.draw_line(p, p + Vector2.from_angle(a + (i - 1) * 0.5) * lw * 1.2, BONE, 2.5, true)
+
+static func goad(b: Beast, p: Vector2, a: float) -> void:   # the Selenites' spiked prod
+	var u := Vector2.from_angle(a); var n := u.orthogonal()
+	b.draw_line(p - u * 14, p + u * 34, INK, 8, true); b.draw_line(p - u * 13, p + u * 32, BRASS, 4.5, true)
+	b.draw_line(p + u * 24 - n * 8, p + u * 24 + n * 8, BRASS, 4.5, true)
+	b.draw_colored_polygon(PackedVector2Array([p + u * 30 - n * 6, p + u * 52, p + u * 30 + n * 6]), BONE)
+
+static func vane(b: Beast, p: Vector2, f: float, c: Color) -> void:   # half a flying-machine: "something flat and broad"
+	b.shape(PackedVector2Array([p + Vector2(10, 0), p + Vector2(-8, -8 - 14 * f), p + Vector2(-54, -20 - 40 * f), p + Vector2(-62, -12 - 40 * f), p + Vector2(-20, 6)]), c, false)
+	b.draw_line(p + Vector2(4, 0), p + Vector2(-52, -15 - 38 * f), c.darkened(0.4), 2.5, true)
+
+static func feathers(b: Beast, p: Vector2, len: float, a: float, c1: Color, c2: Color) -> void:   # a fan of tail feathers
+	for i in 5:
+		var e := p + Vector2.from_angle(a + (i - 2) * 0.2) * (len - absf(i - 2) * 5)
+		b.limb(p, e, 5, 11, c1 if i % 2 else c2)
+
+static func pipe(b: Beast, p: Vector2, a: float) -> void:   # a short funnel that breathes black smoke
+	var u := Vector2.from_angle(a)
+	b.limb(p, p + u * 26, 9, 14, STEEL.darkened(0.25)); b.draw_circle(p + u * 28, 6, INK)
+	for i in 4:
+		var k := fposmod(b.t * 0.8 + i * 0.25, 1.0)
+		b.draw_circle(p + u * (30 + k * 34) + Vector2(0, -k * 16), 5 + k * 9, Color(0.03, 0.03, 0.05, 0.85 * (1 - k)))
 
 static func ribbon(b: Beast, p: Vector2, len: float, a: float, c: Color, w := 5.0) -> void:
 	var l := PackedVector2Array()
@@ -225,6 +262,7 @@ static func _ptero(b: Beast) -> void:
 	var d := b.col("d")
 	if b.only == "wing": membrane(b, Vector2.ZERO, 0.6, 1.0, c); b._stump(Vector2(4, 0), 5); return
 	if b.only == "head": _beak(b, Vector2.ZERO, c); b._stump(Vector2(-8, 2), 6); return
+	if b.only == "leg": b.limb(Vector2(0, -12), Vector2(4, 4), 7, 5, c); hand_over(b, Vector2(4, 4), 0, 7, "wingclaws"); b._stump(Vector2(0, -12), 5); return
 	var y := -26.0
 	var f := sin(b.t * (8.0 if not b.air else 2.0)) * (1.0 if not b.air else 0.2)
 	if b.only == "": membrane(b, Vector2(4, y - 3), f * 0.9 + 0.25, 1.25, d)
@@ -360,6 +398,9 @@ static func _star(b: Beast) -> void:
 			if b.kind == "handler": calipers(b, Vector2.ZERO, 26, 0.5, 0.4)
 			else: _stilt(b, Vector2(0, -14) * k, Vector2(6, 14) * k, 7 * k, 7 * k, CASE if b.kind == "selenite" else STEEL)
 			spill(b, Vector2(0, -8) * k, 5 * k); return
+		"walk": _stilt(b, Vector2(-4, -18), Vector2(8, 18), 9, 9); spill(b, Vector2(-4, -18), 6); return
+		"arm": goad(b, Vector2(4, 2), -0.4); _stilt(b, Vector2(-16, -8), Vector2(4, 2), 3, 8, CASE); spill(b, Vector2(-16, -8), 5); return
+		"tail" when b.kind == "flyer": pipe(b, Vector2(16, 6), PI); spill(b, Vector2(18, 6), 6); return
 		"tail":
 			for i in 3: ribbon(b, Vector2.ZERO, 46 * k, 0.6 + (i - 1) * 0.3, SKIN.lightened(0.15))
 			spill(b, Vector2.ZERO, 6 * k); return

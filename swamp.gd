@@ -112,6 +112,7 @@ static func _scorp(b: Beast) -> void:
 	match b.only:
 		"leg":
 			b.limb(Vector2(0, -H * 0.5), Vector2(r * 0.7, -H * 0.9), b.s.lw, b.s.lw * 0.8, c); pincer(b, Vector2(r * 1.2, -H * 0.6), r * 0.55, 0.4, 0.4, c); stump(b, Vector2(0, -H * 0.5), b.s.lw * 0.6); return
+		"walk": many_legs(b, -10, 10, -18, 3, c, 7); stump(b, Vector2(0, -18), 7); return
 		"tail": stinger(b, Vector2(-L * 0.1, L * 0.25), L * 0.42, r * 0.75, 0, c); stump(b, Vector2(-L * 0.1, L * 0.25), r * 0.4); return
 		"head": _scorp_face(b, Vector2.ZERO, c); stump(b, Vector2(-r * 0.7, 0), r * 0.6); return
 	var y := -H - r * 0.3 + b.crouch * H * 0.35 + sin(b.t * 2.4) * 0.8

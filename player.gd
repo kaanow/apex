@@ -27,6 +27,10 @@ var blade_cd := 0.0
 var flaps := 0
 var slam := false          # falling, claws first
 var hover := 0.0
+var hang := 0.0           # Condor Tail: no falling while this runs
+var hangs := 0
+var extra := 0            # pounces left in the air from Flying Vanes
+var since := 9.0          # time since the last claw, for turning blows
 var cling := 0            # the side of the wall Hundred Legs are holding, or 0
 var eyes_cd := 0.0
 var slow := 0.0           # everything else moves slowly while this runs
@@ -85,10 +89,11 @@ func box() -> Rect2:
 
 # i: x, y (-1 up, 1 down), jump, jump_p, atk_p, dash_p, heal
 func step(dt: float, i: Dictionary) -> void:
-	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv", "hide_cd", "shell_cd", "eyes_cd", "slow", "roar_cd", "fury", "blade_cd"]: set(k, maxf(0, get(k) - dt))
+	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv", "hide_cd", "shell_cd", "eyes_cd", "slow", "roar_cd", "fury", "blade_cd", "hang"]: set(k, maxf(0, get(k) - dt))
+	since += dt
 	if i.jump_p: buf = 0.12
 	wet = game.level.wet(position - Vector2(0, 20))
-	if wet or floor_ or wall != 0: twice = can_twice; flaps = 3
+	if wet or floor_ or wall != 0: twice = can_twice; flaps = 3; extra = count(["vanes"]); hangs = 3
 	if wet: air_jump = true; dash_ok = true
 	if floor_:
 		coyote = 0.09
@@ -109,11 +114,14 @@ func step(dt: float, i: Dictionary) -> void:
 	elif i.dash_p and can_slam and not floor_ and not wet and not slam and dash_t <= 0 and (i.y > 0 or not can_dash):
 		slam = true; vel = Vector2(0, -180)
 		game.sfx.play("dash", 0, 0.7)
-	elif i.dash_p and can_dash and not slam and dash_cd <= 0 and (dash_ok or twice):
-		if not dash_ok: twice = false
-		dash_t = 0.21; dash_cd = 0.24 if has("leotail") else 0.48; dash_ok = floor_
+	elif i.dash_p and can_dash and not slam and dash_cd <= 0 and (dash_ok or twice or extra > 0):
+		if not dash_ok:
+			if twice: twice = false
+			else: extra -= 1
+		dash_t = 0.21 * (1 + count(["sabrelegs"]) / 3.0); dash_cd = 0.24 if has("leotail") else 0.48; dash_ok = floor_
 		if wall != 0 and not floor_: face = -wall
 		struck.clear()
+		if has("smoke"): game.shots.append([position, Vector2.ZERO, "puff", 1.0, []])
 		game.sfx.play("dash"); game.fx.dust(position - Vector2(0, 16), 9)
 	_crawl(i, healing)
 	if slam:
@@ -136,7 +144,7 @@ func step(dt: float, i: Dictionary) -> void:
 				buf = 0
 				vel.y = -330 if game.level.wet(position - Vector2(0, 62)) else JUMP * (1.2 if has("eeltail") else 0.92)
 				game.sfx.play("jump", -4, 0.7)
-		else: vel.y = minf(vel.y + GRAV * dt, 950)
+		else: vel.y = minf(vel.y + GRAV * dt, 950 if hang <= 0 else 0)
 		if not i.jump and vel.y < -260 and not wet: vel.y = move_toward(vel.y, -260, 5200 * dt)
 		var hold: bool = wall != 0 and not floor_ and i.x == wall
 		var slip := 0.0 if has("dragonlegs") else 130.0
@@ -180,6 +188,7 @@ func step(dt: float, i: Dictionary) -> void:
 	if slam and (floor_ or game.slam_meets(self)):
 		slam = false
 		game.slam(self)
+	elif floor_ and was > 700 and has("machinelegs"): game.stomp(self)
 	drop = drop and not floor_ and vel.y < 200
 	if floor_ and was > 600: game.fx.dust(position, 7)
 	pose(dt, i, healing)
@@ -198,7 +207,10 @@ func wall_side() -> int:
 
 func attack(y: float) -> void:
 	var big := has("paws") or has("giantpaws") or has("calipers")
-	atk_cd = 0.55 if has("giantpaws") else 0.4 if big else 0.3
+	# Heavy claws add their slowness as well as their damage.
+	atk_cd = (0.3 + 0.1 * count(["paws", "calipers"]) + 0.25 * count(["giantpaws"])) * (0.75 if has("moonhands") else 1.0)
+	since = 0
+	if has("condortail") and not floor_ and not wet and y <= 0 and hangs > 0: hangs -= 1; hang = 0.26
 	var d := Vector2(face, 0)
 	if y < 0: d = Vector2.UP
 	elif y > 0 and not floor_: d = Vector2.DOWN
@@ -213,6 +225,8 @@ func attack(y: float) -> void:
 	var dmg := 1 + count(["paws", "calipers", "queenclaw"]) + 2 * count(["giantpaws"])
 	if has("calipers") and d.x != 0: r = Rect2(c + d * 66 - Vector2(66, 40), Vector2(132, 80))
 	if fury > 0: dmg += 1
+	if has("wingclaws") and not floor_ and not wet: dmg += 1
+	if has("bullegs") and absf(vel.x) > RUN * 0.9: dmg += 1
 	if has("lens") and blade_cd <= 0:
 		blade_cd = 0.8
 		game.shots.append([c + d * 40, d * 720, "blade", 0.45])
@@ -233,7 +247,7 @@ func attack(y: float) -> void:
 	if d == Vector2.UP: game.break_wood(position + Vector2(0, -80))   # from below, claws are enough
 	if d == Vector2.DOWN and (got or game.level.spiked(position + Vector2(0, 40)) or game.level.spiked(position + Vector2(0, 64))):
 		vel.y = -640; dash_ok = true; air_jump = true; coyote = 0
-	elif got and d.x != 0:
+	elif got and d.x != 0 and not has("scorplegs"):
 		vel.x = -d.x * 190; lock = 0.07
 
 func pose(dt: float, i: Dictionary, healing: bool) -> void:
