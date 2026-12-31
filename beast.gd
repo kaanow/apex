@@ -114,12 +114,15 @@ func leg(hip: Vector2, foot: Vector2, bend: float, c: Color, paw := true, fat :=
 		if gore > 0.25: draw_circle(foot + Vector2(lw * 0.4, -lw * 0.3), lw * 0.42, BLOOD)
 		for i in 3: draw_line(foot + Vector2(lw * (0.5 + i * 0.2), -2), foot + Vector2(lw * (0.75 + i * 0.2), 1), BONE, 1.5)
 
+# Where a foot is in its step, for every walker: forward while it is lifted, back along the ground while it bears weight.
+func gait(a: float, reach: float, lift: float) -> Vector2:
+	return Vector2(-cos(a) * reach, -maxf(0, sin(a)) * lift) * run
+
 func foot_at(x: float, off: float, front: bool) -> Vector2:
 	if air:
 		var k := clampf(vy / 700.0, -1, 1)
 		return Vector2(x + (18.0 if front else -20.0) * s.H / 30.0 * (1.0 if front else 1.0 - k * 0.5), -s.H * (0.25 + (0.25 if front else 0.05) * -k) - off * 2)
-	var a := ph + off
-	return Vector2(x + cos(a) * s.H * 0.75 * run, -maxf(0, sin(a)) * s.H * 0.45 * run)
+	return Vector2(x, 0) + gait(ph + off, s.H * 0.75, s.H * 0.45)
 
 func body_pts(part: String) -> PackedVector2Array:
 	var L: float = s.L / 2.0

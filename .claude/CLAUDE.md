@@ -39,6 +39,8 @@ No pull requests: the owner asked for changes to be pushed straight to `main` (2
 - Dens heal, save and bring the hunted back, all of them; any within `ROOM` of the player wait in `due` until there is space. Guardians and elites (`"elite"` in spawns) stay dead, by tag `area:spawn index`, so do not reorder spawns or hearts without bumping the save version.
 - Saves are JSON at `user://apex.json`, plus a copy in the browser's localStorage through `window.apexStore`, defined in the export preset's head_include. Saved at dens, new areas, pickups, guardians and quitting. A new hunt erases parts.
 
+- Every leg takes its step from `Beast.gait()`: lifted feet swing forward, planted ones move back. `tools/check.sh gait` checks it; run it under Xvfb for pictures.
+
 ## Speed
 The first five-era version ran at 32 to 58 fps on an M2 MacBook in fullscreen, so watch the cost of a frame. `Level` draws bare rock itself and everything else in `Part` sections, which Godot skips off screen. `Beast` only redraws near the view, and torn pieces stop once they lie still. `tools/check.sh "perf0 perf1 perf2 perf3"` prints draw calls and triangles per area; add `--bare` after `--perfN` by hand for script time alone.
 

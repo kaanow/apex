@@ -14,6 +14,7 @@ func _ready() -> void:
 	elif what == "input": input()
 	elif what == "turns": turns()
 	elif what == "swamp": swamp()
+	elif what == "gait": await gaits()
 	elif what == "late": late()
 	elif what == "later":
 		game.set_physics_process(true)
@@ -685,3 +686,30 @@ func later() -> void:   # pictures: the new bodies wearing parts, a late body sc
 	get_tree().root.size = Vector2i(1280, 720); await game.wait(0.3)
 	clear(9); game.boss = null; cur = idle(); game.player.position = Level.at(103, 28); game.player.inv = 60; await game.wait(1.2); await snap("late_fire")
 	clear(3); at(130, 28); game.boss = null; await game.wait(0.4); await snap("late_beam")
+
+# Walks every leg shape and checks that planted feet stay near where they were put and lifted ones swing forward. Pictures of the tripod's steps.
+func gaits() -> void:
+	for kind in Beast.SPEC:
+		var b := Beast.new().setup(kind); b.run = 1.0
+		var bad := 0
+		for k in 60:
+			b.ph = k * 0.1; var p := b.gait(b.ph, 10, 10); b.ph += 0.01; var q := b.gait(b.ph, 10, 10)
+			if (p.y < -0.5 and q.x < p.x) or (p.y > -0.01 and q.y > -0.01 and q.x > p.x + 0.001): bad += 1
+		if bad > 0: ok("%s feet" % kind, false, bad)
+		b.free()
+	for kind in ["tripod", "handler", "selenite", "rex", "wolf", "scorp"]:
+		var e := fresh([], kind, 420.0, 60); game.boss = null; e.awake = true; e.st = "idle"; e.face = -1
+		var x0 := e.position.x; var p0 := e.art.ph
+		drive(20, func(_k): e.cd = 9; game.player.inv = 1.0; game.player.position.x = e.position.x - 330)
+		ok("%s steps forward as it walks forward" % kind, e.position.x < x0 - 5 and e.art.ph > p0, [x0 - e.position.x, e.art.ph - p0])
+	fresh([]); var ph: float = game.player.art.ph; drive(20, func(_k): cur.x = -1.0); ok("player too, facing left", game.player.art.ph > ph)
+	if DisplayServer.get_name() == "headless": return
+	RenderingServer.render_loop_enabled = false
+	var row: Array = []
+	fresh([]); game.boss = null
+	for q in [["tripod", -230], ["rex", 60], ["handler", 250], ["selenite", 340], ["tiger", 440], ["raptor", -400]]:
+		var b := Beast.new().setup(q[0]); b.position = game.player.position + Vector2(q[1], 0); game.actors.add_child(b); row.append(b)
+	game.player.visible = false; drive(90, func(_k): pass); game.card_t = 0
+	for k in 6:
+		for b in row: b.ph = k * (0.56 if b.kind == "tripod" else 1.05); b.run = 0.8; b.queue_redraw()
+		await snap("gait%d" % k)

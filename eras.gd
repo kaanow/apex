@@ -369,8 +369,8 @@ static func _star(b: Beast) -> void:
 		"handler":   # "a metallic spider with five jointed, agile legs"
 			var y := -54 + b.crouch * 14 + sin(b.t * 2) * 1.5
 			for i in 5:
-				var a := b.ph * 1.5 + i * TAU * 0.4
-				_stilt(b, Vector2((i - 2) * 9, y + 8), Vector2((i - 2) * 23 + cos(a) * 12 * b.run, -maxf(0, sin(a)) * 12 * b.run), (i - 2) * 9.0 + 2, 7)
+				var a := b.ph * 1.8 + i * TAU * 0.4
+				_stilt(b, Vector2((i - 2) * 9, y + 8), Vector2((i - 2) * 23, 0) + b.gait(a, 20, 14), (i - 2) * 9.0 + 2, 7)
 			b.shape(PackedVector2Array([Vector2(-32, y + 10), Vector2(-28, y - 6), Vector2(28, y - 6), Vector2(32, y + 10), Vector2(0, y + 17)]), STEEL)
 			smoke(b, Vector2(-26, y - 6), 7)
 			if b.headless: spill(b, Vector2(2, y - 12), 10)
@@ -382,8 +382,8 @@ static func _star(b: Beast) -> void:
 		"selenite":
 			var y := -50 + b.crouch * 10 + sin(b.ph * 2) * 2 * b.run
 			for i in 2:   # short thighs, long shanks, little feet
-				var a := b.ph + i * PI
-				_stilt(b, Vector2(-8 + i * 14, y + 18), Vector2(-8 + i * 16 + cos(a) * 16 * b.run, -2 - maxf(0, sin(a)) * 10 * b.run), 7, 7, CASE.darkened(0.3))
+				var a := b.ph * 1.3 + i * PI
+				_stilt(b, Vector2(-8 + i * 14, y + 18), Vector2(-8 + i * 16, -2) + b.gait(a, 26, 14), 7, 7, CASE.darkened(0.3))
 			for i in 3: ribbon(b, Vector2(18, y - 8 + i * 8), 24, 0.3 + i * 0.35, Color("5c5a44"), 3)
 			disc(b, Vector2(0, y), 28)
 			if b.headless: spill(b, Vector2(6, y - 24), 10)
@@ -404,8 +404,8 @@ static func hood(b: Beast, p: Vector2) -> void:   # "the brazen hood that surmou
 static func _tripod(b: Beast) -> void:
 	var y := -176 + b.crouch * 40 + sin(b.t * 1.7) * 4
 	for i in 3:
-		var a := b.ph * 0.8 + i * TAU / 3
-		var foot := Vector2((i - 1) * 58 + cos(a) * 34 * b.run, -maxf(0, sin(a)) * 34 * b.run)
+		var a := b.ph * 1.86 + i * TAU / 3
+		var foot := Vector2((i - 1) * 58, 0) + b.gait(a, 52, 40)
 		if i == 2 and b.swipe > 0.5 and b.sting > 0: foot += Vector2(30, -10)
 		_stilt(b, Vector2((i - 1) * 20, y + 34), foot, (i - 1) * 26.0 + 5, 14)
 		b.shape(PackedVector2Array([foot + Vector2(-15, 2), foot + Vector2(-6, -11), foot + Vector2(8, -11), foot + Vector2(18, 2)]), STEEL.darkened(0.2), false)

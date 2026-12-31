@@ -230,7 +230,7 @@ func pose(dt: float, i: Dictionary, healing: bool) -> void:
 	art.air = not floor_ and not wet and cling == 0
 	art.vy = vel.y
 	art.run = move_toward(art.run, clampf(absf(vel.x) / RUN, 0, 1), dt * 8)
-	art.ph += absf(vel.x) * dt * 0.052
+	art.ph += vel.x * face * dt * 0.052
 	art.swipe = maxf(0, art.swipe - dt * 6)
 	art.sting = maxf(0, art.sting - dt * 5)
 	art.jaw = move_toward(art.jaw, 0.9 if art.swipe > 0 or dash_t > 0 else 0.0, dt * 9)

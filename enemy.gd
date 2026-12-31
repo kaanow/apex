@@ -146,7 +146,7 @@ func step(dt: float) -> void:
 	art.air = not floor_ and not flying()
 	art.vy = vel.y
 	art.run = clampf(absf(vel.x) / 200, 0, 1)
-	art.ph += absf(vel.x) * dt * 1.55 / Beast.SPEC[kind].H
+	art.ph += vel.x * face * dt * 1.55 / (Beast.SPEC[kind].H * size * maxf(art.run, 0.35))   # short steps come quicker, so planted feet do not skate
 	art.swipe = maxf(0, art.swipe - dt * 4)
 
 func ledge_ahead() -> bool:

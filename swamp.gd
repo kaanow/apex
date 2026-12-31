@@ -67,7 +67,7 @@ static func many_legs(b: Beast, x0: float, x1: float, y: float, n: int, c: Color
 	for i in n:
 		var x := lerpf(x0, x1, float(i) / maxi(1, n - 1))
 		var a := b.ph * 1.6 + i * 0.9
-		var foot := Vector2(x + cos(a) * 6 * b.run, minf(0, -maxf(0, sin(a)) * 5 * b.run))
+		var foot := Vector2(x, 0) + b.gait(a, 6, 5)
 		if b.air: foot = Vector2(x - 4, y + 13)
 		var knee := Vector2((x + foot.x) / 2 + 4, y + (foot.y - y) * 0.45)
 		b.limb(Vector2(x, y), knee, w, w * 0.8, c); b.limb(knee, foot, w * 0.8, w * 0.4, c)
@@ -123,7 +123,7 @@ static func _scorp(b: Beast) -> void:
 			var x := lerpf(-L * 0.32, L * 0.3, i / 3.0)
 			if not whole and (x > 0) != f: continue
 			var a := b.ph * 1.4 + i * 1.7 + side * PI
-			var foot := Vector2(x + (i - 1.5) * L * 0.17 + cos(a) * H * 0.4 * b.run, -maxf(0, sin(a)) * H * 0.35 * b.run)
+			var foot := Vector2(x + (i - 1.5) * L * 0.17, 0) + b.gait(a, H * 0.45, H * 0.35)
 			if b.air: foot.y = -H * 0.25
 			var knee := Vector2(lerpf(x, foot.x, 0.65), y - H * 0.42)
 			var k := c.darkened(0.32 if side == 0 else 0.1)
@@ -167,9 +167,9 @@ static func _pede(b: Beast) -> void:
 		var k := i / 9.0
 		pts.append(Vector2(lerpf(-L / 2, L / 2 - 8, k) - pow(k, 3) * b.crouch * 22, -15 + sin(b.ph * 1.5 - i * 0.8) * 2.5 * b.run - pow(k, 3) * b.crouch * 44))
 	for i in 10:   # legs
-		var a := b.ph * 1.6 + i * 0.9
+		var a := b.ph * 1.1 + i * 0.9
 		for s in 2:
-			var foot: Vector2 = Vector2(pts[i].x + cos(a + s * PI) * 7 * b.run + s * 4, minf(pts[i].y + 15, 0))
+			var foot: Vector2 = Vector2(pts[i].x + s * 4, minf(pts[i].y + 15, 0)) + b.gait(a + s * PI, 7, 4)
 			b.limb(pts[i], foot, 5, 2.5, d if s else d.darkened(0.3))
 	for i in 10:   # armour, tail to head
 		var p: Vector2 = pts[i]
