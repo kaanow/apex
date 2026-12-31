@@ -92,6 +92,7 @@ func step(dt: float) -> void:
 				g.vel.y *= -0.32; g.vel.x *= 0.6; g.spin *= 0.5
 			else:
 				g.rest = true
+				g.n.set_process(false); g.n.queue_redraw()   # lies still from now on, so one last drawing will do
 			q.y = floorf((q.y + g.r) / 48) * 48 - g.r if g.vel.y >= 0 or g.rest else p.y
 		g.n.position = q
 		g.n.rotation += g.spin * dt

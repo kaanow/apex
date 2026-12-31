@@ -89,6 +89,7 @@ func load_area(i: int) -> void:
 				runs.append([x0, y, x - x0, top])
 			else: x += 1
 	queue_redraw()
+	for p in get_children(): p.queue_redraw()
 
 # The open pool a shark at this tile lives in, in pixels.
 func pool_at(x: int, y: int) -> Rect2:
@@ -412,7 +413,8 @@ func smash(x: int, y: int, what := 5) -> Array:
 		g[c.y * W + c.x] = 0
 		gone.append(Vector2(c.x + 0.5, c.y + 0.5) * T)
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]: todo.append(c + d)
-	if gone.size() > 0: queue_redraw()
+	for p in get_children() if gone.size() > 0 else []:
+		if gone.any(func(q): return Rect2(Vector2(p.from) * T, Vector2(PART) * T).grow(T).has_point(q)): p.queue_redraw()
 	return gone
 
 func solid(p: Vector2) -> bool:
@@ -469,9 +471,6 @@ func spiked(p: Vector2) -> bool:
 
 func _draw() -> void:
 	var rock: Color = pal[6]
-	var rng := RandomNumberGenerator.new()
-	var era: String = ERAS[era_of(idx)].id
-	rng.seed = 7
 	for r in [Rect2(-2000, -2000, W * T + 4000, 2001), Rect2(-2000, H * T - 1, W * T + 4000, 2000), Rect2(-2000, -10, 2001, H * T + 20), Rect2(W * T - 1, -10, 2000, H * T + 20)]: draw_rect(r, rock)
 	for y in H:
 		var run := -1
@@ -481,79 +480,97 @@ func _draw() -> void:
 			if not s and run >= 0:
 				draw_rect(Rect2(run * T, y * T, (x - run) * T, T + 1), rock)
 				run = -1
-	for y in H:
-		for x in W:
+
+# Everything on top of the bare rock is drawn in sections, so that only the ones on screen cost anything.
+const PART := Vector2i(12, 10)
+class Part extends Node2D:
+	var from: Vector2i
+	func _draw() -> void:
+		get_parent().dress(self, from)
+
+func _ready() -> void:
+	for y in range(0, H, PART.y): for x in range(0, W, PART.x):
+		var p := Part.new(); p.from = Vector2i(x, y); add_child(p)
+
+func dress(on: Node2D, from: Vector2i) -> void:
+	var rock: Color = pal[6]
+	var rng := RandomNumberGenerator.new()
+	var era := era_id(idx)
+	for y in range(from.y, mini(H, from.y + PART.y)):
+		for x in range(from.x, mini(W, from.x + PART.x)):
 			var t := g[y * W + x]
+			if t == 0 or t == 4: continue
+			rng.seed = hash(Vector3i(x, y, idx))   # each tile keeps its look when a neighbour is smashed
 			var o := Vector2(x, y) * T
 			if t == 1:
 				if era == "stars":   # riveted plates and strips of light
-					if (x + y) % 3 == 0: draw_rect(Rect2(o + Vector2(4, 4), Vector2(T - 8, T - 8)), Color(pal[7], 0.35), false, 2)
+					if (x + y) % 3 == 0: on.draw_rect(Rect2(o + Vector2(4, 4), Vector2(T - 8, T - 8)), Color(pal[7], 0.35), false, 2)
 					if y > 0 and g[(y - 1) * W + x] not in [1, 5]:
-						draw_rect(Rect2(o, Vector2(T + 1, 12)), pal[7]); draw_line(o, o + Vector2(T, 0), pal[8], 4.0)
-						for i in 3: draw_circle(o + Vector2(8 + i * 16, 7), 2, pal[0])
-						if rng.randf() < [0.2, 0.45, 0.95][idx - 13]: _weed(o + Vector2(rng.randf() * T, 2), rng)
-					if y < H - 1 and g[(y + 1) * W + x] != 1: draw_rect(Rect2(o + Vector2(0, T - 7), Vector2(T + 1, 7)), pal[7])
+						on.draw_rect(Rect2(o, Vector2(T + 1, 12)), pal[7]); on.draw_line(o, o + Vector2(T, 0), pal[8], 4.0)
+						for i in 3: on.draw_circle(o + Vector2(8 + i * 16, 7), 2, pal[0])
+						if rng.randf() < [0.2, 0.45, 0.95][idx - 13]: _weed(on, o + Vector2(rng.randf() * T, 2), rng)
+					if y < H - 1 and g[(y + 1) * W + x] != 1: on.draw_rect(Rect2(o + Vector2(0, T - 7), Vector2(T + 1, 7)), pal[7])
 				elif y > 0 and g[(y - 1) * W + x] not in [1, 7]:  # lit ground lip with grass and bones
 					var pts := PackedVector2Array([o + Vector2(0, 14)])
 					for i in 7: pts.append(o + Vector2(i * 8, rng.randf_range(-5, 2) if i % 6 else 0.0))
 					pts.append(o + Vector2(T, 14))
-					draw_colored_polygon(pts, pal[7])
-					draw_polyline(pts.slice(1, 8), pal[8], 2.5, true)
+					on.draw_colored_polygon(pts, pal[7])
+					on.draw_polyline(pts.slice(1, 8), pal[8], 2.5, true)
 					for i in rng.randi_range(1, 4):
 						var b := o + Vector2(rng.randf() * T, 1)
-						draw_line(b, b + Vector2(rng.randf_range(-7, 7), -rng.randf_range(6, 17)), pal[9], 2.0, true)
-					if era in ["swamp", "dino"]: _fern(o + Vector2(rng.randf() * T, 2), rng.randf(), rng.randf_range(-0.3, 0.3))
-					elif rng.randf() < 0.07: _skull(o + Vector2(24, -7), rng.randf_range(-0.4, 0.4))
-					if idx == 2 or idx in [10, 12]: draw_line(o + Vector2(0, 3), o + Vector2(T, 3), Color.WHITE, 7.0, true)
+						on.draw_line(b, b + Vector2(rng.randf_range(-7, 7), -rng.randf_range(6, 17)), pal[9], 2.0, true)
+					if era in ["swamp", "dino"]: _fern(on, o + Vector2(rng.randf() * T, 2), rng.randf(), rng.randf_range(-0.3, 0.3))
+					elif rng.randf() < 0.07: _skull(on, o + Vector2(24, -7), rng.randf_range(-0.4, 0.4))
+					if idx == 2 or idx in [10, 12]: on.draw_line(o + Vector2(0, 3), o + Vector2(T, 3), Color.WHITE, 7.0, true)
 				if y < H - 1 and era != "stars" and g[(y + 1) * W + x] != 1 and rng.randf() < 0.6:  # hanging rock and roots
 					var a := o + Vector2(rng.randf() * 20, T - 2)
 					var l := rng.randf_range(12, 60)
-					draw_colored_polygon(PackedVector2Array([a, a + Vector2(rng.randf_range(12, 26), 0), a + Vector2(9, l)]), rock)
+					on.draw_colored_polygon(PackedVector2Array([a, a + Vector2(rng.randf_range(12, 26), 0), a + Vector2(9, l)]), rock)
 				for s in [-1, 1]:
 					var nx: int = x + s
 					if nx >= 0 and nx < W and g[y * W + nx] != 1:
 						var ex := o.x + (0.0 if s < 0 else T)
-						draw_line(Vector2(ex, o.y), Vector2(ex, o.y + T), pal[7], 2.5)
-						draw_line(Vector2(ex, o.y + rng.randf() * T), Vector2(ex - s * rng.randf_range(8, 24), o.y + rng.randf() * T), pal[7].darkened(0.4), 3.0, true)
+						on.draw_line(Vector2(ex, o.y), Vector2(ex, o.y + T), pal[7], 2.5)
+						on.draw_line(Vector2(ex, o.y + rng.randf() * T), Vector2(ex - s * rng.randf_range(8, 24), o.y + rng.randf() * T), pal[7].darkened(0.4), 3.0, true)
 			elif t == 6:  # ice wall
-				draw_rect(Rect2(o.x, o.y, T + 1, T + 1), Color("a8d8f0"))
-				draw_line(o + Vector2(rng.randf() * T, 0), o + Vector2(rng.randf() * T, T), Color("e8f8ff"), 4.0, true)
-				draw_line(o + Vector2(0, rng.randf() * T), o + Vector2(T, rng.randf() * T), Color("78b4d8"), 3.0, true)
-				draw_colored_polygon(PackedVector2Array([o + Vector2(8, 6), o + Vector2(22, 10), o + Vector2(10, 26)]), Color(1, 1, 1, 0.6))
+				on.draw_rect(Rect2(o.x, o.y, T + 1, T + 1), Color("a8d8f0"))
+				on.draw_line(o + Vector2(rng.randf() * T, 0), o + Vector2(rng.randf() * T, T), Color("e8f8ff"), 4.0, true)
+				on.draw_line(o + Vector2(0, rng.randf() * T), o + Vector2(T, rng.randf() * T), Color("78b4d8"), 3.0, true)
+				on.draw_colored_polygon(PackedVector2Array([o + Vector2(8, 6), o + Vector2(22, 10), o + Vector2(10, 26)]), Color(1, 1, 1, 0.6))
 			elif t == 7:
-				draw_rect(Rect2(o.x, o.y + (9 if g[(y - 1) * W + x] != 7 else 0), T + 1, T), Color("0b0806"))
-				if g[(y - 1) * W + x] != 7: draw_line(o + Vector2(0, 9), o + Vector2(T, 9), Color("6b5238"), 3.0); draw_circle(o + Vector2(rng.randf_range(8, 40), 10), rng.randf_range(3, 7), Color("2a1f16"))
+				on.draw_rect(Rect2(o.x, o.y + (9 if g[(y - 1) * W + x] != 7 else 0), T + 1, T), Color("0b0806"))
+				if g[(y - 1) * W + x] != 7: on.draw_line(o + Vector2(0, 9), o + Vector2(T, 9), Color("6b5238"), 3.0); on.draw_circle(o + Vector2(rng.randf_range(8, 40), 10), rng.randf_range(3, 7), Color("2a1f16"))
 			elif t == 5:  # rotten wood
-				draw_rect(Rect2(o.x, o.y, T + 1, T), Color("4a2f1c"))
-				for i in 4: draw_line(o + Vector2(0, 7 + i * 11), o + Vector2(T, 5 + i * 11 + rng.randf() * 5), Color("6e4a2a") if i % 2 else Color("2a190f"), 4.0, true)
-				draw_circle(o + Vector2(rng.randf_range(8, 40), rng.randf_range(12, 38)), rng.randf_range(4, 8), Color("150c08"))
-				draw_line(o, o + Vector2(T, 0), Color("b98a4a"), 3.0)
-				for i in 2: draw_circle(o + Vector2(rng.randf() * T, -2), rng.randf_range(3, 6), Color("d9b36a"))
+				on.draw_rect(Rect2(o.x, o.y, T + 1, T), Color("4a2f1c"))
+				for i in 4: on.draw_line(o + Vector2(0, 7 + i * 11), o + Vector2(T, 5 + i * 11 + rng.randf() * 5), Color("6e4a2a") if i % 2 else Color("2a190f"), 4.0, true)
+				on.draw_circle(o + Vector2(rng.randf_range(8, 40), rng.randf_range(12, 38)), rng.randf_range(4, 8), Color("150c08"))
+				on.draw_line(o, o + Vector2(T, 0), Color("b98a4a"), 3.0)
+				for i in 2: on.draw_circle(o + Vector2(rng.randf() * T, -2), rng.randf_range(3, 6), Color("d9b36a"))
 			elif t == 2 and era == "stars":
-				draw_rect(Rect2(o.x, o.y, T + 1, 10), Color("5a666a")); draw_rect(Rect2(o.x, o.y, T + 1, 3), pal[8])
+				on.draw_rect(Rect2(o.x, o.y, T + 1, 10), Color("5a666a")); on.draw_rect(Rect2(o.x, o.y, T + 1, 3), pal[8])
 			elif t == 2 and era in ["swamp", "dino"]:  # fallen scale-tree trunk
-				draw_rect(Rect2(o.x, o.y, T + 1, 14), Color("5b4a30"))
-				draw_rect(Rect2(o.x, o.y, T + 1, 4), Color("8fa04c"))
-				for i in 4: draw_colored_polygon(PackedVector2Array([o + Vector2(i * 12 + 6, 5), o + Vector2(i * 12 + 11, 9), o + Vector2(i * 12 + 6, 13), o + Vector2(i * 12 + 1, 9)]), Color("3a2e1d"))
+				on.draw_rect(Rect2(o.x, o.y, T + 1, 14), Color("5b4a30"))
+				on.draw_rect(Rect2(o.x, o.y, T + 1, 4), Color("8fa04c"))
+				for i in 4: on.draw_colored_polygon(PackedVector2Array([o + Vector2(i * 12 + 6, 5), o + Vector2(i * 12 + 11, 9), o + Vector2(i * 12 + 6, 13), o + Vector2(i * 12 + 1, 9)]), Color("3a2e1d"))
 			elif t == 2:  # rib-bone ledge
-				draw_rect(Rect2(o.x, o.y, T + 1, 9), Color("8f8c7c"))
-				draw_rect(Rect2(o.x, o.y + 6, T + 1, 5), Color("4d4b43"))
-				draw_line(o + Vector2(24, 10), o + Vector2(20, 26), Color("6b685c"), 6.0, true)
+				on.draw_rect(Rect2(o.x, o.y, T + 1, 9), Color("8f8c7c"))
+				on.draw_rect(Rect2(o.x, o.y + 6, T + 1, 5), Color("4d4b43"))
+				on.draw_line(o + Vector2(24, 10), o + Vector2(20, 26), Color("6b685c"), 6.0, true)
 			elif t == 3:
 				for i in 3:
 					var a := o + Vector2(i * 16, T)
-					draw_colored_polygon(PackedVector2Array([a, a + Vector2(16, 0), a + Vector2(8 + rng.randf_range(-4, 4), -T * rng.randf_range(0.6, 0.95))]), Color("a9a693"))
+					on.draw_colored_polygon(PackedVector2Array([a, a + Vector2(16, 0), a + Vector2(8 + rng.randf_range(-4, 4), -T * rng.randf_range(0.6, 0.95))]), Color("a9a693"))
 
-func _weed(p: Vector2, rng: RandomNumberGenerator) -> void:   # the red weed, "cactus-like", spreading over everything
+func _weed(on: Node2D, p: Vector2, rng: RandomNumberGenerator) -> void:   # the red weed, "cactus-like", spreading over everything
 	for k in 3:
 		var a := -PI / 2 + (k - 1) * 0.5 + rng.randf_range(-0.2, 0.2)
 		var q := p
 		for j in rng.randi_range(2, 4):
 			var e := q + Vector2.from_angle(a) * rng.randf_range(8, 13)
-			draw_line(q, e, Color(pal[9]).darkened(0.35), 8, true); draw_line(q, e, pal[9], 5, true); draw_circle(e, 4, Color(pal[9]).lightened(0.15))
+			on.draw_line(q, e, Color(pal[9]).darkened(0.35), 8, true); on.draw_line(q, e, pal[9], 5, true); on.draw_circle(e, 4, Color(pal[9]).lightened(0.15))
 			q = e; a += rng.randf_range(-0.5, 0.5)
 
-func _fern(p: Vector2, k: float, lean: float) -> void:
+func _fern(on: Node2D, p: Vector2, k: float, lean: float) -> void:
 	var c: Color = pal[9].darkened(0.35 * k)
 	for i in 3:   # arching fronds with leaflets
 		var a := -PI / 2 + lean + (i - 1) * 0.7
@@ -561,14 +578,14 @@ func _fern(p: Vector2, k: float, lean: float) -> void:
 		var q := p
 		for j in 5:
 			var n := q + Vector2.from_angle(a) * l / 5
-			draw_line(q, n, c, 2.5, true)
-			for s in [-1, 1]: draw_line(n, n + Vector2.from_angle(a + s * 1.1) * (9 - j * 1.4) * (0.6 + k * 0.6), c, 2.0, true)
+			on.draw_line(q, n, c, 2.5, true)
+			for s in [-1, 1]: on.draw_line(n, n + Vector2.from_angle(a + s * 1.1) * (9 - j * 1.4) * (0.6 + k * 0.6), c, 2.0, true)
 			q = n; a += (i - 1) * 0.22
 
-func _skull(p: Vector2, r: float) -> void:
-	draw_set_transform(p, r)
-	draw_circle(Vector2.ZERO, 10, Color("a9a693"))
-	draw_rect(Rect2(2, -2, 17, 8), Color("a9a693"))
-	draw_circle(Vector2(4, -2), 3, Color("0a0e15"))
-	for i in 3: draw_line(Vector2(7 + i * 4, 6), Vector2(7 + i * 4, 10), Color("a9a693"), 2.0)
-	draw_set_transform(Vector2.ZERO)
+func _skull(on: Node2D, p: Vector2, r: float) -> void:
+	on.draw_set_transform(p, r)
+	on.draw_circle(Vector2.ZERO, 10, Color("a9a693"))
+	on.draw_rect(Rect2(2, -2, 17, 8), Color("a9a693"))
+	on.draw_circle(Vector2(4, -2), 3, Color("0a0e15"))
+	for i in 3: on.draw_line(Vector2(7 + i * 4, 6), Vector2(7 + i * 4, 10), Color("a9a693"), 2.0)
+	on.draw_set_transform(Vector2.ZERO)

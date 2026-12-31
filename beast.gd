@@ -68,7 +68,10 @@ func setup(k: String) -> Beast:
 func _process(dt: float) -> void:
 	t += dt
 	flash = maxf(0, flash - dt * 6)
-	queue_redraw()
+	# Drawing an animal is most of the work in a frame, so skip the ones nobody can see.
+	var p := get_global_transform_with_canvas().origin
+	var far: float = (s.L + s.H + s.tail) * 2.5 * absf(global_scale.y) + 200
+	if get_viewport_rect().grow(far).has_point(p): queue_redraw()
 
 func col(k: String) -> Color:
 	return Color(s[k]).lerp(Color.WHITE, clampf(flash, 0, 1) * 0.85)
@@ -83,8 +86,9 @@ func smooth(p: PackedVector2Array) -> PackedVector2Array:
 
 func shape(p: PackedVector2Array, c: Color, soft := true) -> void:
 	if soft: p = smooth(p)
-	if Geometry2D.triangulate_polygon(p).is_empty(): return
-	draw_colored_polygon(p, c)
+	var tri := Geometry2D.triangulate_polygon(p)
+	if tri.is_empty(): return
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), tri, p, PackedColorArray([c]))
 	p.append(p[0])
 	draw_polyline(p, INK, 3.0, true)
 

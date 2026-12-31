@@ -1209,6 +1209,11 @@ func wait(t: float) -> void:
 	await get_tree().create_timer(t, false, true).timeout
 
 # A staggered beast can be finished: three bites, then something comes off.
+func lost(e) -> bool:   # the area was left or restarted in the middle of a finisher
+	if is_instance_valid(e) and not e.is_queued_for_deletion(): return false
+	Engine.time_scale = 1; focus = null; zoom_to = base_zoom()
+	return true
+
 func execute(e: Enemy) -> void:
 	mode = "kill"
 	var low: bool = e.kind in ["croc", "komodo", "scorp", "pede", "queen", "mosa", "seal"]
@@ -1230,6 +1235,7 @@ func execute(e: Enemy) -> void:
 	for k in 3:
 		pa.jaw = 1.0; pa.head_rot = -0.35
 		await wait(0.2)
+		if lost(e): return
 		pa.jaw = 0.15; pa.head_rot = 0.4; pa.swipe = 0.6
 		rumble(50)
 		sfx.play("crunch", 2, 1.0 - k * 0.12); sfx.play("squelch", 3)
@@ -1240,6 +1246,7 @@ func execute(e: Enemy) -> void:
 		for w in 4:  # shake the bite
 			player.position.x += 5 if w % 2 else -5
 			await wait(0.045)
+			if lost(e): return
 	Engine.time_scale = 0.35
 	sfx.play("crunch", 5, 0.6); sfx.play("squelch", 6, 0.6)
 	shake = 20; red = 1
@@ -1258,6 +1265,7 @@ func execute(e: Enemy) -> void:
 		if not low: fx.spray(stump, Vector2(side * 0.35, -1), 15 if k % 3 else 34, 640, 0.28, e.kind)
 		else: fx.spray(throat, Vector2.UP, 14, 460, 0.8, e.kind)
 		await wait(0.085)
+		if lost(e): return
 	Engine.time_scale = 1
 	if not low:
 		enemies.erase(e); e.visible = false

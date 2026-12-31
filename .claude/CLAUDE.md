@@ -39,6 +39,9 @@ No pull requests: the owner asked for changes to be pushed straight to `main` (2
 - Dens heal, save and bring the hunted back, all of them; any within `ROOM` of the player wait in `due` until there is space. Guardians and elites (`"elite"` in spawns) stay dead, by tag `area:spawn index`, so do not reorder spawns or hearts without bumping the save version.
 - Saves are JSON at `user://apex.json`, plus a copy in the browser's localStorage through `window.apexStore`, defined in the export preset's head_include. Saved at dens, new areas, pickups, guardians and quitting. A new hunt erases parts.
 
+## Speed
+The first five-era version ran at 32 to 58 fps on an M2 MacBook in fullscreen, so watch the cost of a frame. `Level` draws bare rock itself and everything else in `Part` sections, which Godot skips off screen. `Beast` only redraws near the view, and torn pieces stop once they lie still. `tools/check.sh "perf0 perf1 perf2 perf3"` prints draw calls and triangles per area; add `--bare` after `--perfN` by hand for script time alone.
+
 ## Checks
 Test numbers are area number plus 1. `tools/check.sh "reach1 ... reach16 parts saving input turns swamp late boss3 boss4 boss7 boss10 boss13 boss16"` runs in parallel, then `"shots1 ... shots16 looks eras later"` for pictures in `out/` (needs Xvfb). `reach` explores an area with the real movement code, without enemies. `boss` is a simple bot with typical parts; it wins about half its fights.
 Builds: `tools/build.sh` makes a zip each for Windows (x86_64), macOS (universal), Linux (x86_64) and web in `build/`, which is not committed. macOS is only ad-hoc signed, not notarised, and Windows is unsigned. `icon.png` comes from `tools/check.sh icon`. For the web build, then run `node tools/webtest.js <url> <picture prefix> <width> <height>` with Playwright. It checks touch, and that a hunt survives a reload.

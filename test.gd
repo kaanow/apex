@@ -18,6 +18,7 @@ func _ready() -> void:
 	elif what == "later":
 		game.set_physics_process(true)
 		await later()
+	elif what.begins_with("perf"): await perf(int(what.trim_prefix("perf")))
 	elif what == "icon": await icon()
 	elif "--parts" in args: parts()
 	elif "--eras" in args:
@@ -412,6 +413,35 @@ func fight(area: int) -> void:
 		print("BOSS %s skill=%.1f wins=%d/20 avg=%.0fs health left %.1f " % [game.boss.kind, skill, wins, secs / 20, left / 20], why)
 		why = {}
 		await get_tree().process_frame
+
+# What one frame costs in each area, looking at every animal in turn: script time, draw calls and triangles. perf0-3 take four areas each.
+func perf(part: int) -> void:
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var bare := "--bare" in args   # script time alone, nothing reaches the graphics card
+	RenderingServer.render_loop_enabled = not bare; Engine.max_fps = 0
+	game.bot = idle
+	for area in range(part * 4, part * 4 + 4):
+		var sum := [0.0, 0.0, 0.0, 0.0]
+		var top := 0.0
+		var n := 0
+		var t0 := Time.get_ticks_usec()
+		game.travel(area)
+		for q in game.level.spawns.slice(0, 7):
+			at(q[1], q[2]); game.mode = "play"
+			for k in (30 if bare else 8):
+				var c := (Time.get_ticks_usec() - t0) / 1000.0
+				t0 = Time.get_ticks_usec()
+				if bare: await get_tree().process_frame
+				else: await RenderingServer.frame_post_draw
+				game.step(S)
+				game.player.position = Level.at(q[1], q[2]); game.player.inv = 9; game.cam = game.player.position
+				if k < 3: continue
+				n += 1
+				top = maxf(top, c)
+				sum[0] += c; sum[1] += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+				sum[2] += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME); sum[3] += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		print("PERF %-24s frame %.1f ms (worst %.1f), render %.1f ms, %d draw calls, %d triangles" % [Level.NAMES[area], sum[0] / n, top, sum[1] / n, sum[2] / n, sum[3] / n])
 
 func snap(n: String) -> void:
 	RenderingServer.render_loop_enabled = true  # drawing is off between pictures: no GPU here
