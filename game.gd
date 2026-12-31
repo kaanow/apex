@@ -316,6 +316,7 @@ class Hud extends Node2D:
 			draw_rect(Rect2(Vector2.ZERO, v), Color(0.02, 0.03, 0.05, 0.55))
 			text(game.f_gore, game.menu_rect(0).position.y - 92, "APEX", 130, Color("d3131f"))
 			text(game.f_body, game.menu_rect(0).position.y - 32, "Everything here is at the top of the food chain.", 32, Color("dfe9e8"))
+			draw_string(game.f_body, Vector2(24, v.y - 22), "Version " + str(ProjectSettings.get_setting("application/config/version")), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("9fb8bd"))
 			if v.y > v.x: text(game.f_body, v.y - 70, "Turn your phone sideways for a wider view", 26, Color("9fb8bd"))
 			menu()
 			return

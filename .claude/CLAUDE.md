@@ -41,6 +41,8 @@ No pull requests: the owner asked for changes to be pushed straight to `main` (2
 
 - Every leg takes its step from `Beast.gait()`: lifted feet swing forward, planted ones move back. `tools/check.sh gait` checks it; run it under Xvfb for pictures.
 
+The title screen shows `config/version`. Raise it in `project.godot` and `export_presets.cfg` with every release, because that is how the owner tells versions apart.
+
 ## Speed
 The first five-era version ran at 32 to 58 fps on an M2 MacBook in fullscreen, so watch the cost of a frame. `Level` draws bare rock itself and everything else in `Part` sections, which Godot skips off screen. `Beast` only redraws near the view, and torn pieces stop once they lie still. `tools/check.sh "perf0 perf1 perf2 perf3"` prints draw calls and triangles per area; add `--bare` after `--perfN` by hand for script time alone.
 
