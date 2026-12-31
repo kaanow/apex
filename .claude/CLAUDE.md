@@ -12,17 +12,21 @@ No pull requests: the owner asked for changes to be pushed straight to `main` (2
 
 ## Layout
 - `game.gd` world, camera, combat, finishers, loot, saving, menus, HUD, body screen. `mode` is title, pass (screen between eras), play, pause, body, heir (choosing the heirloom), kill, help, dead or won. `Help` lists every move for the device in use, so update it when a control changes.
-- `level.gd` seven areas, one function each, carved from a 142 x 40 tile grid. Also the only physics: `slide()` moves a box against tiles. No Godot physics bodies.
+- `level.gd` sixteen areas, one function each, carved from a 142 x 40 tile grid. Also the only physics: `slide()` moves a box against tiles. No Godot physics bodies.
 - `player.gd`, `enemy.gd` movement and behaviour. `beast.gd` draws every animal in code from `SPEC`, including torn-off pieces (`only`), stumps (`_stump`), worn parts (`graft`) and their stitched joins (`_seam`).
-- `swamp.gd` draws the Coal Swamp animals, their parts on other bodies, and the amphibian's head.
-- `parts.gd` 23 body parts: era, slot, source animal, effect text, drop chance. Effects live in `player.gd` and `game.gd`, checked with `player.has(id)`.
+- `swamp.gd` draws the Coal Swamp animals, their parts on other bodies, and the amphibian's head. `eras.gd` does the same for the Dinosaurs, the Ice Age and the Martians.
+- `parts.gd` 40 body parts: era, slot, source animal, effect text, drop chance. Effects live in `player.gd` and `game.gd`, checked with `player.has(id)`.
 - `fx.gd` blood, arcs, gibs. `sfx.gd` sounds and music loops synthesised in code. `pad.gd` touch, keyboard, mouse and controller input. `dev` is the last one used and picks the prompts. Mouse events with `DEVICE_ID_EMULATION` are fingers and are skipped.
 - There are no image or audio files. Fonts are Google Fonts under the Open Font License.
 
 ## Eras
-- `Level.ERAS` holds the order: Coal Swamp (areas 4, 5, 6), then modern (0, 1, 2, 3). Area numbers are in saves and tags, so never renumber; append new areas to `NAMES`, `PALS` and the list in `load_area`, plus the per-area arrays in `Weather` and `Sfx.music`.
-- Agreed plan (2026-12-31): Coal Swamp, Dinosaurs (raptors, T. rex, asteroid), Ice Age (sabretooths, dire wolves, tar pits, short-faced bear), modern, then The Collectors (aliens who hunt apex predators, our own designs). Only the first and fourth exist. The rest wait until the owner has played the swamp.
-- One predator spirit, a new body each era (`ERAS[].body`): amphibian `amph`, then `tiger`. Moves and hearts carry over. Parts do not, except one heirloom chosen at the end of an era (`player.heirs`, `game.ascend`). No walking back between eras.
+- `Level.ERAS` holds the order: Coal Swamp (areas 4-6), Tyrant Days (7-9), Long Winter (10-12), modern (0-3), War of the Worlds (13-15). Area numbers are in saves and tags, so never renumber; append new areas to `NAMES`, `PALS` and the list in `load_area`, plus the per-area arrays in `Weather` and `Sfx.music`. Use `Level.era_id(idx)` for anything that depends on the era.
+- The aliens are H. G. Wells's (owner's request, 2026-12-31: pop-culture aliens that are out of copyright). Martians, handling-machines (`handler`), flying-machine (`flyer`), fighting-machine (`tripod`) from The War of the Worlds, 1898; `selenite` from The First Men in the Moon, 1901. Draw only from the books' text, never from a film, album or later artwork, which may be protected.
+- Moves, one per era: slam, pounce (`dash`), roar (up and pounce: holds small prey, breaks ice tile 6, drops icicles), `deflect` (a claw in the moment something strikes), `twice` (second pounce in the air). The modern shrine gives the pounce to a hunt that skipped the dinosaurs (saves from before 0.7), otherwise `deflect`. So the last era must not need the slam or the roar.
+- Hazards: `sky` (meteors), `chase` (fire front after the tyrant dies, `game.burn`), tar (tile 7, `tarry`), `lifts` (columns of light), `"glass"` spawns (earlier animals the Martians kept; they drop nothing).
+- After three eras of hearts guardians hit for 2 (`game.heavy`). Killing the tripod is the ending; Old Ruin no longer is.
+- The rex is the one animal that attacks backwards: its tail, with its own warning.
+- One predator spirit, a new body each era (`ERAS[].body`): amphibian `amph`, `raptor`, `sabre`, `tiger`, then `apex`. Moves and hearts carry over. Parts do not, except one heirloom chosen at the end of an era (`player.heirs`, `game.ascend`). No walking back between eras.
 - The Coal Swamp teaches the slam (`player.slam`, `game.slam`): it breaks rotten wood (tile 5, which `tile()` reports as rock) and flips pedes, whose plates stop claws except from behind. Slam shares the pounce button: alone until the pounce is learned, then with down.
 - Areas: Steaming Shallows (slam), Drowned Forest (gulpers, fire vents), Burning Peat (the Pale Queen, a giant scorpion). Insects bleed green.
 - A new hunt sets the current one aside instead of erasing it: `other` inside the save, swapped from the title. Starting a third erases the current one, after asking. Save version is still 1; new keys are optional when loading.
@@ -36,5 +40,5 @@ No pull requests: the owner asked for changes to be pushed straight to `main` (2
 - Saves are JSON at `user://apex.json`, plus a copy in the browser's localStorage through `window.apexStore`, defined in the export preset's head_include. Saved at dens, new areas, pickups, guardians and quitting. A new hunt erases parts.
 
 ## Checks
-Test numbers are area number plus 1. `tools/check.sh "reach1 ... reach7 parts saving input turns swamp boss3 boss4 boss7"` runs in parallel, then `"shots1 ... shots7 looks eras"` for pictures in `out/` (needs Xvfb). `reach` explores an area with the real movement code, without enemies. `boss` is a simple bot with typical parts; it wins about half its fights.
+Test numbers are area number plus 1. `tools/check.sh "reach1 ... reach16 parts saving input turns swamp late boss3 boss4 boss7 boss10 boss13 boss16"` runs in parallel, then `"shots1 ... shots16 looks eras later"` for pictures in `out/` (needs Xvfb). `reach` explores an area with the real movement code, without enemies. `boss` is a simple bot with typical parts; it wins about half its fights.
 Builds: `tools/build.sh` makes a zip each for Windows (x86_64), macOS (universal), Linux (x86_64) and web in `build/`, which is not committed. macOS is only ad-hoc signed, not notarised, and Windows is unsigned. `icon.png` comes from `tools/check.sh icon`. For the web build, then run `node tools/webtest.js <url> <picture prefix> <width> <height>` with Playwright. It checks touch, and that a hunt survives a reload.

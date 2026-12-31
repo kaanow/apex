@@ -2,11 +2,17 @@ class_name Level extends Node2D
 # The maps: tile grids carved out of solid rock, plus the box-vs-tile physics everything uses.
 const T := 48.0
 const NAMES := ["The Bone Cavern", "The Drowned Mire", "The White Ridge", "The Carrion Throne",
-	"The Steaming Shallows", "The Drowned Forest", "The Burning Peat"]
+	"The Steaming Shallows", "The Drowned Forest", "The Burning Peat",
+	"The Fern Plain", "The Nesting Cliffs", "The Last Day",
+	"The White Steppe", "The Tar Fields", "The Den of Long Winter",
+	"The Pit", "The Larder", "The Red Weed"]
 # Eras in the order you live them. Area numbers are fixed for good, because saves use them; new areas go on the end of NAMES.
 const ERAS := [
-	{id = "swamp", name = "The Coal Swamp", when = "310 million years ago", body = "amph", you = "a giant amphibian", areas = [4, 5, 6]},
-	{id = "modern", name = "The Age of Teeth", when = "Now", body = "tiger", you = "a white tiger", areas = [0, 1, 2, 3]}]
+	{id = "swamp", name = "The Coal Swamp", when = "310 million years ago", body = "amph", you = "a giant amphibian", areas = [4, 5, 6], end = "The rest sinks into the peat."},
+	{id = "dino", name = "The Tyrant Days", when = "66 million years ago", body = "raptor", you = "a raptor", areas = [7, 8, 9], end = "The rest burns with the sky."},
+	{id = "ice", name = "The Long Winter", when = "20 thousand years ago", body = "sabre", you = "a sabretooth", areas = [10, 11, 12], end = "The rest stays in the ice."},
+	{id = "modern", name = "The Age of Teeth", when = "Now", body = "tiger", you = "a white tiger", areas = [0, 1, 2, 3], end = "They will drink the rest."},
+	{id = "stars", name = "The War of the Worlds", when = "Tonight", body = "apex", you = "everything you have ever been", areas = [13, 14, 15], end = ""}]
 # sky top, sky bottom, light, three backdrop layers, rock, ground, lit edge, grass
 const PALS := [
 	["0f1b27", "3a6270", "73c7d9", "315360", "213c49", "142733", "0a0e15", "1d2d38", "5f8490", "33505a"],
@@ -15,16 +21,28 @@ const PALS := [
 	["1c0c10", "7a3530", "ff8a4d", "60282a", "431b20", "2a1016", "0f080a", "3a1a1a", "b4614a", "6e2f2a"],
 	["16291f", "7f9a62", "e6e58a", "5c7a52", "42603f", "29432d", "0d130c", "2c3a1d", "93a850", "5f8038"],
 	["0c2226", "3f7a70", "8fe6c4", "3a6a60", "285048", "173630", "07100f", "1c3428", "5fa07a", "3d7a4e"],
-	["22100c", "a4552a", "ffb04a", "6e3820", "4a2618", "2c170f", "0d0806", "33201a", "c47a3c", "6b4a22"]]
+	["22100c", "a4552a", "ffb04a", "6e3820", "4a2618", "2c170f", "0d0806", "33201a", "c47a3c", "6b4a22"],
+	["2c4a5c", "e0a860", "ffe0a0", "8a7a5a", "5c5c40", "38442c", "12150c", "3f4a22", "b9b04c", "6f8a34"],
+	["274a66", "d9b48a", "fff0c8", "8a7f78", "635852", "443a36", "171210", "5a4636", "d8a468", "8a8a3c"],
+	["2a0a0c", "d8481c", "ffb060", "7a2c1c", "4c1a14", "2c100e", "0e0706", "3a1c14", "e0683a", "5c3a1c"],
+	["22344e", "b9cfe0", "ffffff", "8ba3bc", "647d98", "43597a", "101826", "a9bfd6", "ffffff", "c9dbea"],
+	["2c2a30", "b98f5c", "ffd9a0", "7d6a56", "57493e", "3a312c", "120e0c", "54463a", "d6b88c", "8f8a5c"],
+	["0c1630", "5c7fb0", "bfe4ff", "4a638c", "33476c", "20304e", "080d1a", "7f98b8", "e8f4ff", "a8c4de"],
+	["0a1418", "2c5a44", "8cff8a", "28483c", "1c342e", "122420", "080d0e", "2e383c", "aebcc2", "c23a34"],
+	["140c10", "5a2c2c", "ff9a6a", "4a2828", "341c20", "221318", "0c0809", "38302e", "c79a4a", "d8402e"],
+	["1c0a12", "c0503a", "ffc890", "7a3034", "501f28", "30121a", "10070a", "3c2226", "e0785a", "d02a30"]]
 var W := 142
 var H := 40
 var idx := 0
-var g := PackedByteArray()  # 0 air, 1 rock, 2 one-way ledge, 3 spikes, 4 water, 5 rotten wood (rock until slammed)
+var g := PackedByteArray()  # 0 air, 1 rock, 2 one-way ledge, 3 spikes, 4 water, 5 rotten wood (rock until slammed), 6 ice wall (rock until roared at), 7 tar
 var pal: Array = PALS[0]
 var spawns: Array = []       # [kind, tile x, tile y of the floor, optional "elite"]
 var dens: Array[Vector2] = []
 var shrine = null            # where a move is learned, or null
-var gift := "dash"           # which move: dash (pounce) or slam
+var gift := "dash"           # which move: dash (pounce), slam, roar, deflect or twice
+var lifts: Array[Rect2] = []   # columns of light that carry you up
+var sky := false             # burning rocks fall here
+var chase := 0.0             # past here, once the guardian is dead, fire follows you
 var vents: Array = []        # [tile x, floor y, true if it only burns once the guardian is furious]
 var signs: Array = []        # [pos, touch text, keyboard text, optional controller text]
 var hearts: Array[Vector2] = []
@@ -43,6 +61,9 @@ static func era_of(i: int) -> int:
 	for e in ERAS.size(): if i in ERAS[e].areas: return e
 	return 0
 
+static func era_id(i: int) -> String:
+	return ERAS[era_of(i)].id
+
 # The area after or before this one in the same era, or -1.
 static func beside(i: int, d: int) -> int:
 	var a: Array = ERAS[era_of(i)].areas
@@ -54,9 +75,9 @@ func load_area(i: int) -> void:
 	pal = PALS[i].map(func(c): return Color(c))
 	g.resize(W * H)
 	g.fill(1)
-	spawns = []; dens = []; shrine = null; signs = []; hearts = []; icicles = []; gates = []; vents = []; gift = "dash"
+	spawns = []; dens = []; shrine = null; signs = []; hearts = []; icicles = []; gates = []; vents = []; gift = "dash"; lifts = []; sky = false; chase = 0
 	shut = false; arena = Rect2(); exit_ = Rect2()
-	[_cavern, _mire, _ridge, _throne, _shallows, _forest, _peat][i].call()
+	[_cavern, _mire, _ridge, _throne, _shallows, _forest, _peat, _plain, _cliffs, _lastday, _steppe, _tar, _winter, _landing, _gallery, _trophies][i].call()
 	runs = []
 	for y in H:
 		var x := 0
@@ -150,11 +171,13 @@ func _throne() -> void:
 	carve(98, 24, 3, 4); carve(101, 17, 26, 11)
 	dens = [at(6, 28), at(94, 28)]
 	hearts = [at(42, 10)]
-	gates = [[99, 24, 27]]
+	carve(127, 24, 9, 4)
+	gates = [[99, 24, 27], [128, 24, 27]]
 	arena = tiles(103, 17, 24, 11)
+	exit_ = tiles(132, 24, 4, 4); back_in = at(130, 28)
 	spawns = [["leopard", 15, 28], ["komodo", 30, 28], ["eagle", 37, 19], ["lion", 45, 28], ["leopard", 60, 13], ["lion", 70, 13, "elite"],
 		["croc", 78, 28], ["wolf", 86, 28], ["wolf", 89, 28], ["bear", 121, 28]]
-	signs = [[at(94, 23), "Something breathes behind the door", "Something breathes behind the door"]]
+	signs = [[at(94, 23), "Something breathes behind the door", "Something breathes behind the door"], [at(131, 23), "The light was not there before", "The light was not there before"]]
 
 # --- the Coal Swamp ---
 
@@ -217,6 +240,147 @@ func _peat() -> void:
 	signs = [[at(25, 23), "Hollow underfoot", "Hollow underfoot"], [at(91, 23), "The ground clicks", "The ground clicks"],
 		[at(127, 23), "Lie down in the peat", "Lie down in the peat"]]
 
+# --- the Tyrant Days ---
+
+func _plain() -> void:
+	carve(2, 16, 30, 12); put(15, 26, 4, 2, 1)
+	carve(32, 12, 28, 16); put(37, 25, 4, 1, 2); put(43, 22, 4, 1, 2); put(49, 19, 4, 1, 2); put(55, 16, 5, 1, 2)
+	carve(60, 9, 16, 7)                          # pounce shrine
+	carve(60, 19, 30, 9); carve(68, 28, 8, 5); put(68, 32, 8, 1, 3)
+	carve(90, 13, 22, 15); put(94, 25, 4, 1, 2); put(100, 22, 4, 1, 2); put(94, 19, 4, 1, 2)
+	carve(84, 13, 6, 4)                          # a ledge with a heart
+	carve(112, 24, 18, 4)
+	dens = [at(6, 28), at(116, 28)]
+	shrine = at(72, 16); gift = "dash"
+	hearts = [at(85, 17)]
+	exit_ = tiles(127, 24, 3, 4); back_in = at(124, 28)
+	spawns = [["rap", 23, 28], ["rap", 27, 28], ["ptero", 45, 17], ["carno", 53, 28], ["rap", 65, 16], ["rap", 82, 28], ["rap", 87, 28],
+		["ptero", 97, 17], ["carno", 106, 28]]
+	signs = [[at(24, 22), "They hunt in pairs", "They hunt in pairs"], [at(64, 23), "Too wide to jump. Climb first", "Too wide to jump. Climb first"]]
+
+func _cliffs() -> void:
+	carve(0, 24, 2, 4); carve(2, 18, 18, 10)
+	carve(20, 12, 20, 16); put(20, 28, 16, 7, 4); put(26, 25, 3, 1, 2)
+	put(36, 31, 9, 3, 4)                         # flooded cave with a heart
+	carve(40, 3, 8, 25); put(40, 25, 3, 1, 2); put(45, 22, 3, 1, 2); put(40, 19, 3, 1, 2); put(45, 16, 3, 1, 2); put(40, 13, 3, 1, 2)
+	carve(48, 3, 30, 7); carve(65, 10, 7, 5); put(65, 14, 7, 1, 3)
+	carve(78, 3, 7, 25); carve(85, 19, 14, 9)
+	carve(99, 13, 24, 15); put(103, 25, 4, 1, 2); put(110, 22, 4, 1, 2)
+	carve(123, 24, 7, 4)
+	dens = [at(6, 28), at(51, 10), at(90, 28)]
+	hearts = [at(43, 34)]
+	exit_ = tiles(127, 24, 3, 4); back_in = at(124, 28)
+	vents = [[95, 28], [107, 28]]
+	spawns = [["rap", 16, 28], ["mosa", 28, 34], ["ptero", 32, 17], ["rap", 58, 10], ["rap", 62, 10], ["ptero", 70, 5], ["carno", 75, 10],
+		["ptero", 105, 17], ["rap", 103, 28], ["carno", 115, 28, "elite"]]
+	signs = [[at(18, 22), "Bigger than the last thing that swam here", "Bigger than the last thing that swam here"]]
+
+func _lastday() -> void:
+	sky = true
+	carve(0, 24, 2, 4); carve(2, 16, 20, 12); carve(22, 12, 30, 16); put(38, 25, 4, 1, 2)
+	carve(31, 29, 5, 3); put(31, 28, 5, 1, 5)
+	carve(52, 18, 10, 10); carve(62, 24, 3, 4); carve(65, 13, 26, 15); carve(91, 24, 3, 4)
+	carve(94, 15, 44, 13); put(101, 26, 3, 2, 1); carve(108, 28, 3, 4); put(108, 31, 3, 1, 3); put(117, 26, 3, 2, 1); carve(126, 28, 3, 4); put(126, 31, 3, 1, 3)
+	dens = [at(6, 28), at(56, 28)]
+	hearts = [at(33, 32)]
+	gates = [[63, 24, 27], [92, 24, 27]]
+	arena = tiles(67, 13, 23, 15)
+	exit_ = tiles(134, 24, 4, 4); back_in = at(131, 28)
+	chase = 97 * T
+	vents = [[26, 28], [46, 28]]
+	spawns = [["rap", 17, 28], ["rap", 24, 28], ["ptero", 35, 17], ["carno", 43, 28], ["rap", 49, 28], ["rap", 51, 28], ["rex", 84, 28]]
+	signs = [[at(11, 22), "The sky is falling. Keep moving", "The sky is falling. Keep moving"], [at(57, 23), "The ground shakes in time", "The ground shakes in time"],
+		[at(95, 23), "RUN", "RUN"]]
+
+# --- the Long Winter ---
+
+func _steppe() -> void:
+	carve(2, 17, 28, 11)
+	carve(30, 11, 26, 17); put(34, 25, 4, 1, 2); put(40, 22, 4, 1, 2); put(46, 19, 4, 1, 2); put(51, 16, 5, 1, 2)
+	carve(56, 9, 18, 7)                          # roar shrine
+	carve(56, 20, 20, 8); put(72, 20, 2, 8, 6)   # the way on is frozen shut
+	carve(76, 13, 24, 15); put(84, 25, 4, 1, 2); put(89, 22, 4, 1, 2); put(94, 19, 4, 1, 2)
+	carve(100, 15, 6, 4); put(100, 15, 1, 4, 6)
+	carve(100, 24, 30, 4)
+	dens = [at(6, 28), at(78, 28)]
+	shrine = at(70, 16); gift = "roar"
+	hearts = [at(104, 19)]
+	exit_ = tiles(127, 24, 3, 4); back_in = at(124, 28)
+	icicles = [[13, 17], [20, 17], [60, 20], [66, 20]]
+	spawns = [["dire", 21, 28], ["dire", 26, 28], ["tera", 42, 16], ["smilo", 48, 28], ["dire", 62, 16], ["dire", 88, 28], ["tera", 91, 16],
+		["smilo", 95, 28], ["dire", 110, 28], ["dire", 115, 28]]
+	signs = [[at(24, 22), "The pack is bigger now", "The pack is bigger now"], [at(67, 23), "Frozen shut. Something loud might do it", "Frozen shut. Something loud might do it"]]
+
+func _tar() -> void:
+	carve(0, 24, 2, 4); carve(2, 18, 16, 10)
+	carve(18, 13, 34, 15); put(22, 28, 5, 3, 7); put(32, 28, 7, 3, 7); put(34, 25, 3, 1, 2); put(44, 28, 5, 3, 7)
+	carve(52, 6, 8, 22); put(52, 25, 3, 1, 2); put(57, 22, 3, 1, 2); put(52, 19, 3, 1, 2); put(57, 16, 3, 1, 2)
+	carve(60, 6, 26, 8); put(74, 6, 2, 8, 6)
+	carve(86, 6, 7, 22); carve(93, 19, 20, 9); put(86, 28, 14, 7, 4); put(77, 31, 9, 3, 4)
+	carve(113, 14, 10, 14); carve(123, 24, 7, 4)
+	dens = [at(6, 28), at(62, 14), at(104, 28)]
+	hearts = [at(79, 34)]
+	exit_ = tiles(127, 24, 3, 4); back_in = at(124, 28)
+	icicles = [[68, 6], [82, 6], [97, 19], [116, 14]]
+	spawns = [["dire", 14, 28], ["dire", 29, 28], ["tera", 36, 18], ["smilo", 41, 28], ["dire", 50, 28], ["dire", 69, 14], ["smilo", 81, 14],
+		["seal", 93, 33], ["tera", 108, 22], ["smilo", 118, 28, "elite"]]
+	signs = [[at(20, 22), "Tar. Jump before it has you", "Tar. Jump before it has you"]]
+
+func _winter() -> void:
+	carve(0, 24, 2, 4); carve(2, 20, 14, 8)
+	carve(16, 11, 34, 17); put(25, 28, 6, 3, 7); put(18, 25, 3, 1, 2); put(22, 22, 3, 1, 2); put(17, 19, 3, 1, 2); put(38, 25, 4, 1, 2)
+	carve(9, 13, 7, 4); put(15, 13, 1, 4, 6)
+	carve(50, 19, 12, 9); carve(62, 24, 3, 4); carve(65, 13, 26, 15); carve(91, 24, 11, 4)
+	dens = [at(6, 28), at(56, 28)]
+	hearts = [at(11, 17)]
+	gates = [[63, 24, 27], [92, 24, 27]]
+	arena = tiles(67, 13, 23, 15)
+	exit_ = tiles(98, 24, 4, 4); back_in = at(95, 28)
+	icicles = [[21, 11], [28, 11], [34, 11], [40, 11], [46, 11], [53, 19]]
+	spawns = [["dire", 13, 28], ["dire", 23, 28], ["tera", 30, 17], ["dire", 35, 28], ["smilo", 42, 28], ["tera", 45, 18], ["dire", 48, 28], ["shortface", 84, 28]]
+	signs = [[at(57, 23), "Taller than the door", "Taller than the door"]]
+
+# --- the war ---
+
+func _landing() -> void:
+	carve(2, 14, 26, 14); carve(28, 8, 24, 20); put(37, 16, 12, 1, 1); lifts = [tiles(31, 10, 3, 18), tiles(86, 9, 3, 19)]
+	carve(52, 19, 30, 9); carve(57, 28, 11, 5); put(57, 32, 11, 1, 3)
+	carve(82, 9, 26, 19); put(92, 14, 6, 1, 1)
+	carve(108, 24, 22, 4)
+	dens = [at(6, 28), at(79, 28)]
+	shrine = at(46, 16); gift = "twice"
+	hearts = [at(96, 14)]
+	exit_ = tiles(127, 24, 3, 4); back_in = at(124, 28)
+	vents = [[72, 28], [112, 28]]
+	spawns = [["wolf", 17, 28, "glass"], ["flyer", 23, 21], ["handler", 42, 28], ["flyer", 40, 12], ["rap", 75, 28, "glass"], ["flyer", 92, 20],
+		["selenite", 100, 28], ["scorp", 116, 28, "glass"], ["handler", 120, 28]]
+	signs = [[at(17, 22), "They keep us for the blood. This one got out", "They keep us for the blood. This one got out"], [at(32, 23), "Step into the light", "Step into the light"],
+		[at(98, 22), "Its shell turns claws. Get behind it", "Its shell turns claws. Get behind it"]]
+
+func _gallery() -> void:
+	carve(0, 24, 2, 4); carve(2, 18, 14, 10); carve(16, 13, 26, 15)
+	carve(42, 3, 6, 25); carve(48, 3, 36, 8); carve(84, 3, 6, 25)
+	carve(90, 19, 10, 9); carve(100, 9, 20, 19); put(109, 15, 9, 1, 1); carve(120, 24, 10, 4)
+	lifts = [tiles(43, 5, 3, 23), tiles(103, 10, 3, 18)]
+	dens = [at(6, 28), at(51, 11), at(94, 28)]
+	hearts = [at(116, 15)]
+	exit_ = tiles(127, 24, 3, 4); back_in = at(124, 28)
+	vents = [[21, 28], [30, 28], [38, 28], [61, 11], [72, 11], [109, 28]]
+	spawns = [["handler", 26, 28], ["flyer", 34, 19], ["dire", 35, 28, "glass"], ["smilo", 57, 11, "glass"], ["selenite", 67, 11], ["flyer", 78, 6],
+		["pede", 81, 11, "glass"], ["flyer", 108, 19], ["carno", 114, 28, "glass"], ["handler", 118, 28]]
+	signs = [[at(8, 22), "Every age, kept fresh", "Every age, kept fresh"]]
+
+func _trophies() -> void:
+	carve(0, 24, 2, 4); carve(2, 18, 26, 10); carve(28, 8, 14, 20); put(36, 14, 6, 1, 1); lifts = [tiles(30, 9, 3, 19)]
+	carve(42, 19, 12, 9); carve(54, 24, 3, 4); carve(57, 9, 34, 19)
+	dens = [at(6, 28), at(48, 28)]
+	hearts = [at(40, 14)]
+	gates = [[55, 24, 27]]
+	arena = tiles(59, 9, 31, 19)
+	vents = [[14, 28], [63, 28, true], [74, 28, true], [85, 28, true]]
+	spawns = [["flyer", 12, 22], ["leopard", 18, 28, "glass"], ["selenite", 24, 28], ["handler", 38, 28], ["flyer", 37, 20], ["tripod", 80, 28]]
+	signs = [[at(49, 23), "Ulla, ulla, ulla, ulla", "Ulla, ulla, ulla, ulla"]]
+
 static func at(x: int, y: int) -> Vector2:
 	return Vector2((x + 0.5) * T, y * T)
 
@@ -233,18 +397,18 @@ func tile(x: int, y: int) -> int:
 	if shut:
 		for a in gates: if x == a[0] and y >= a[1] and y <= a[2]: return 1
 	var t := g[y * W + x]
-	return 1 if t == 5 else t
+	return 1 if t == 5 or t == 6 else t
 
-func rotten(x: int, y: int) -> bool:
-	return x >= 0 and y >= 0 and x < W and y < H and g[y * W + x] == 5
+func rotten(x: int, y: int, what := 5) -> bool:
+	return x >= 0 and y >= 0 and x < W and y < H and g[y * W + x] == what
 
-# Smashes a patch of rotten wood. It grows back when the area is loaded again.
-func smash(x: int, y: int) -> Array:
+# Smashes a patch of rotten wood, or of ice wall if what is 6. It grows back when the area is loaded again.
+func smash(x: int, y: int, what := 5) -> Array:
 	var gone: Array = []
 	var todo := [Vector2i(x, y)]
 	while todo.size() > 0:
 		var c: Vector2i = todo.pop_back()
-		if not rotten(c.x, c.y): continue
+		if not rotten(c.x, c.y, what): continue
 		g[c.y * W + c.x] = 0
 		gone.append(Vector2(c.x + 0.5, c.y + 0.5) * T)
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]: todo.append(c + d)
@@ -291,6 +455,12 @@ func slide(o, dt: float) -> void:
 				break
 	o.position = p
 
+func tarry(p: Vector2) -> bool:
+	return tile(int(floor(p.x / T)), int(floor(p.y / T))) == 7
+
+func icy() -> bool:
+	return idx in [2, 10, 12]
+
 func wet(p: Vector2) -> bool:
 	return tile(int(floor(p.x / T)), int(floor(p.y / T))) == 4
 
@@ -300,6 +470,7 @@ func spiked(p: Vector2) -> bool:
 func _draw() -> void:
 	var rock: Color = pal[6]
 	var rng := RandomNumberGenerator.new()
+	var era: String = ERAS[era_of(idx)].id
 	rng.seed = 7
 	for r in [Rect2(-2000, -2000, W * T + 4000, 2001), Rect2(-2000, H * T - 1, W * T + 4000, 2000), Rect2(-2000, -10, 2001, H * T + 20), Rect2(W * T - 1, -10, 2000, H * T + 20)]: draw_rect(r, rock)
 	for y in H:
@@ -315,7 +486,14 @@ func _draw() -> void:
 			var t := g[y * W + x]
 			var o := Vector2(x, y) * T
 			if t == 1:
-				if y > 0 and g[(y - 1) * W + x] != 1:  # lit ground lip with grass and bones
+				if era == "stars":   # riveted plates and strips of light
+					if (x + y) % 3 == 0: draw_rect(Rect2(o + Vector2(4, 4), Vector2(T - 8, T - 8)), Color(pal[7], 0.35), false, 2)
+					if y > 0 and g[(y - 1) * W + x] not in [1, 5]:
+						draw_rect(Rect2(o, Vector2(T + 1, 12)), pal[7]); draw_line(o, o + Vector2(T, 0), pal[8], 4.0)
+						for i in 3: draw_circle(o + Vector2(8 + i * 16, 7), 2, pal[0])
+						if rng.randf() < [0.2, 0.45, 0.95][idx - 13]: _weed(o + Vector2(rng.randf() * T, 2), rng)
+					if y < H - 1 and g[(y + 1) * W + x] != 1: draw_rect(Rect2(o + Vector2(0, T - 7), Vector2(T + 1, 7)), pal[7])
+				elif y > 0 and g[(y - 1) * W + x] not in [1, 7]:  # lit ground lip with grass and bones
 					var pts := PackedVector2Array([o + Vector2(0, 14)])
 					for i in 7: pts.append(o + Vector2(i * 8, rng.randf_range(-5, 2) if i % 6 else 0.0))
 					pts.append(o + Vector2(T, 14))
@@ -324,10 +502,10 @@ func _draw() -> void:
 					for i in rng.randi_range(1, 4):
 						var b := o + Vector2(rng.randf() * T, 1)
 						draw_line(b, b + Vector2(rng.randf_range(-7, 7), -rng.randf_range(6, 17)), pal[9], 2.0, true)
-					if idx > 3: _fern(o + Vector2(rng.randf() * T, 2), rng.randf(), rng.randf_range(-0.3, 0.3))
+					if era in ["swamp", "dino"]: _fern(o + Vector2(rng.randf() * T, 2), rng.randf(), rng.randf_range(-0.3, 0.3))
 					elif rng.randf() < 0.07: _skull(o + Vector2(24, -7), rng.randf_range(-0.4, 0.4))
-					if idx == 2: draw_line(o + Vector2(0, 3), o + Vector2(T, 3), Color.WHITE, 7.0, true)
-				if y < H - 1 and g[(y + 1) * W + x] != 1 and rng.randf() < 0.6:  # hanging rock and roots
+					if idx == 2 or idx in [10, 12]: draw_line(o + Vector2(0, 3), o + Vector2(T, 3), Color.WHITE, 7.0, true)
+				if y < H - 1 and era != "stars" and g[(y + 1) * W + x] != 1 and rng.randf() < 0.6:  # hanging rock and roots
 					var a := o + Vector2(rng.randf() * 20, T - 2)
 					var l := rng.randf_range(12, 60)
 					draw_colored_polygon(PackedVector2Array([a, a + Vector2(rng.randf_range(12, 26), 0), a + Vector2(9, l)]), rock)
@@ -337,13 +515,23 @@ func _draw() -> void:
 						var ex := o.x + (0.0 if s < 0 else T)
 						draw_line(Vector2(ex, o.y), Vector2(ex, o.y + T), pal[7], 2.5)
 						draw_line(Vector2(ex, o.y + rng.randf() * T), Vector2(ex - s * rng.randf_range(8, 24), o.y + rng.randf() * T), pal[7].darkened(0.4), 3.0, true)
+			elif t == 6:  # ice wall
+				draw_rect(Rect2(o.x, o.y, T + 1, T + 1), Color("a8d8f0"))
+				draw_line(o + Vector2(rng.randf() * T, 0), o + Vector2(rng.randf() * T, T), Color("e8f8ff"), 4.0, true)
+				draw_line(o + Vector2(0, rng.randf() * T), o + Vector2(T, rng.randf() * T), Color("78b4d8"), 3.0, true)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(8, 6), o + Vector2(22, 10), o + Vector2(10, 26)]), Color(1, 1, 1, 0.6))
+			elif t == 7:
+				draw_rect(Rect2(o.x, o.y + (9 if g[(y - 1) * W + x] != 7 else 0), T + 1, T), Color("0b0806"))
+				if g[(y - 1) * W + x] != 7: draw_line(o + Vector2(0, 9), o + Vector2(T, 9), Color("6b5238"), 3.0); draw_circle(o + Vector2(rng.randf_range(8, 40), 10), rng.randf_range(3, 7), Color("2a1f16"))
 			elif t == 5:  # rotten wood
 				draw_rect(Rect2(o.x, o.y, T + 1, T), Color("4a2f1c"))
 				for i in 4: draw_line(o + Vector2(0, 7 + i * 11), o + Vector2(T, 5 + i * 11 + rng.randf() * 5), Color("6e4a2a") if i % 2 else Color("2a190f"), 4.0, true)
 				draw_circle(o + Vector2(rng.randf_range(8, 40), rng.randf_range(12, 38)), rng.randf_range(4, 8), Color("150c08"))
 				draw_line(o, o + Vector2(T, 0), Color("b98a4a"), 3.0)
 				for i in 2: draw_circle(o + Vector2(rng.randf() * T, -2), rng.randf_range(3, 6), Color("d9b36a"))
-			elif t == 2 and idx > 3:  # fallen scale-tree trunk
+			elif t == 2 and era == "stars":
+				draw_rect(Rect2(o.x, o.y, T + 1, 10), Color("5a666a")); draw_rect(Rect2(o.x, o.y, T + 1, 3), pal[8])
+			elif t == 2 and era in ["swamp", "dino"]:  # fallen scale-tree trunk
 				draw_rect(Rect2(o.x, o.y, T + 1, 14), Color("5b4a30"))
 				draw_rect(Rect2(o.x, o.y, T + 1, 4), Color("8fa04c"))
 				for i in 4: draw_colored_polygon(PackedVector2Array([o + Vector2(i * 12 + 6, 5), o + Vector2(i * 12 + 11, 9), o + Vector2(i * 12 + 6, 13), o + Vector2(i * 12 + 1, 9)]), Color("3a2e1d"))
@@ -355,6 +543,15 @@ func _draw() -> void:
 				for i in 3:
 					var a := o + Vector2(i * 16, T)
 					draw_colored_polygon(PackedVector2Array([a, a + Vector2(16, 0), a + Vector2(8 + rng.randf_range(-4, 4), -T * rng.randf_range(0.6, 0.95))]), Color("a9a693"))
+
+func _weed(p: Vector2, rng: RandomNumberGenerator) -> void:   # the red weed, "cactus-like", spreading over everything
+	for k in 3:
+		var a := -PI / 2 + (k - 1) * 0.5 + rng.randf_range(-0.2, 0.2)
+		var q := p
+		for j in rng.randi_range(2, 4):
+			var e := q + Vector2.from_angle(a) * rng.randf_range(8, 13)
+			draw_line(q, e, Color(pal[9]).darkened(0.35), 8, true); draw_line(q, e, pal[9], 5, true); draw_circle(e, 4, Color(pal[9]).lightened(0.15))
+			q = e; a += rng.randf_range(-0.5, 0.5)
 
 func _fern(p: Vector2, k: float, lean: float) -> void:
 	var c: Color = pal[9].darkened(0.35 * k)

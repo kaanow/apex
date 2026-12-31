@@ -28,15 +28,34 @@ const ALL := {
 	"plates": {name = "Pede Plates", from = "pede", slot = "back", does = "Slam hits for 3, much wider", icon = "front", era = "swamp"},
 	"sting": {name = "Scorpion Sting", from = "scorp", slot = "tail", does = "Also stabs ahead, past your claws", icon = "tail", era = "swamp"},
 	"eeltail": {name = "Gulper Tail", from = "gulper", slot = "tail", does = "Swim faster. Leap high out of water", icon = "tail", era = "swamp"},
+	"horns": {name = "Bull Horns", from = "carno", slot = "head", does = "Pounce hits for 2 and stuns", icon = "head", era = "dino"},
+	"rexjaws": {name = "Tyrant Jaws", from = "rex", slot = "head", does = "Every fourth hit bites for 5", icon = "head", era = "dino"},
+	"sickle": {name = "Sickle Claws", from = "rap", slot = "claws", does = "The first cut on unhurt prey does 3", icon = "leg", era = "dino"},
+	"raplegs": {name = "Raptor Legs", from = "rap", slot = "legs", does = "Run faster and jump higher, a little of each", icon = "leg", era = "dino"},
+	"pwings": {name = "Sail Wings", from = "ptero", slot = "back", does = "Hold jump to glide, faster than you run", icon = "wing", era = "dino"},
+	"mosatail": {name = "Mosasaur Tail", from = "mosa", slot = "tail", does = "Also strikes behind you, for 2", icon = "tail", era = "dino"},
+	"sabres": {name = "Sabre Teeth", from = "smilo", slot = "head", does = "Big prey staggers early. Not guardians", icon = "head", era = "ice"},
+	"packjaws": {name = "Dire Jaws", from = "dire", slot = "head", does = "After a kill, hit for 1 more for 8 seconds", icon = "head", era = "ice"},
+	"giantpaws": {name = "Giant's Paws", from = "shortface", slot = "claws", does = "Hit for 3, but swing slowly", icon = "leg", era = "ice"},
+	"snowlegs": {name = "Dire Legs", from = "dire", slot = "legs", does = "Never slip on ice. Run faster", icon = "leg", era = "ice"},
+	"terawings": {name = "Condor Wings", from = "tera", slot = "back", does = "Three small wingbeats in the air", icon = "wing", era = "ice"},
+	"blubber": {name = "Seal Blubber", from = "seal", slot = "back", does = "Heal twice as fast", icon = "torso", era = "ice"},
+	"lens": {name = "Heat-Ray", from = "flyer", slot = "head", does = "Claws throw a flash of heat", icon = "head", era = "stars"},
+	"calipers": {name = "Steel Claw", from = "handler", slot = "claws", does = "Hit for 2 and reach further", icon = "leg", era = "stars"},
+	"stilts": {name = "Moon Legs", from = "selenite", slot = "legs", does = "Jump as if you weighed nothing", icon = "leg", era = "stars"},
+	"shield": {name = "Moon Shell", from = "selenite", slot = "back", does = "Blocks one hit every 6 seconds", icon = "front", era = "stars"},
+	"ribbon": {name = "Martian Whips", from = "handler", slot = "tail", does = "Every hit gives twice the blood", icon = "tail", era = "stars"},
 }
 const CHANCE := {"wolf": 0.35, "eagle": 0.45, "croc": 0.6, "lion": 0.75, "bear": 1.0, "polar": 1.0, "komodo": 0.5, "shark": 0.5, "leopard": 0.45,
-	"fly": 0.4, "scorp": 0.4, "pede": 0.7, "gulper": 0.55, "queen": 1.0}
+	"fly": 0.4, "scorp": 0.4, "pede": 0.7, "gulper": 0.55, "queen": 1.0,
+	"rap": 0.4, "carno": 0.7, "ptero": 0.45, "mosa": 0.6, "rex": 1.0, "dire": 0.4, "smilo": 0.65, "tera": 0.45, "seal": 0.6, "shortface": 1.0,
+	"flyer": 0.45, "handler": 0.45, "selenite": 0.8, "tripod": 0.0}
 
 static func era(id: String) -> String:
 	return ALL[id].get("era", "modern")
 
 # Picks a part this animal can still give, or "". luck grows with every kill that gave nothing.
-static func roll(kind: String, owned: Array, luck: float) -> String:
-	var can: Array = ALL.keys().filter(func(k): return ALL[k].from == kind and k not in owned)
+static func roll(kind: String, owned: Array, luck: float, now := "") -> String:   # now: only parts of this era
+	var can: Array = ALL.keys().filter(func(k): return ALL[k].from == kind and k not in owned and (now == "" or era(k) == now))
 	if can.is_empty() or randf() > CHANCE[kind] + luck: return ""
 	return can.pick_random()

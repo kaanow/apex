@@ -57,12 +57,17 @@ var f_head: Font = preload("res://fonts/head.ttf")
 var f_gore: Font = preload("res://fonts/gore.ttf")
 var bot: Callable          # tests drive the player through this
 var frozen := 0.0
+var burn := -1.0           # where the fire front is, once it is chasing you
+var sky_t := 1.0
 var glow: GradientTexture2D
 
 const BOSS := {   # name on the health bar, what the door says, the kill
 	"bear": ["OLD RUIN, THE GRIZZLY", "OLD RUIN HAS NOT EATEN TODAY", "OLD RUIN, RUINED"],
 	"polar": ["THE WHITE DEATH", "THE WHITE DEATH SMELLS YOU", "RED SNOW"],
-	"queen": ["THE PALE QUEEN", "THE PALE QUEEN FEELS YOUR FOOTSTEPS", "THE QUEEN IS SPLIT"]}
+	"queen": ["THE PALE QUEEN", "THE PALE QUEEN FEELS YOUR FOOTSTEPS", "THE QUEEN IS SPLIT"],
+	"rex": ["OLD THUNDER, THE TYRANT", "OLD THUNDER HAS SEEN YOU", "THE TYRANT HAS FALLEN"],
+	"shortface": ["LONG WINTER, THE GIANT BEAR", "LONG WINTER WAKES HUNGRY", "THE WINTER IS OVER"],
+	"tripod": ["THE FIGHTING-MACHINE", "ULLA, ULLA, ULLA, ULLA", "NOTHING ABOVE YOU"]}
 
 class Back extends Node2D:
 	var game
@@ -83,7 +88,11 @@ class Back extends Node2D:
 			for i in range(int(off / gap) - 1, int((off + v.x) / gap) + 2):
 				var r := absf(fposmod(sin(i * 12.9 + l * 4.1) * 437.5, 1.0))
 				var p := Vector2(i * gap - off + r * 180, by)
-				if game.level.idx > 3: scale_tree(p, sc, r, c, i)
+				var era := Level.era_id(game.level.idx)
+				if era == "swamp" or (era == "dino" and r < 0.6): scale_tree(p, sc, r if era == "swamp" else 0.4, c, i)
+				elif era == "dino": peak(p, sc, c, true)
+				elif era == "ice" and r < 0.5: peak(p, sc, c, false)
+				elif era == "stars": case_(p, sc, r, c)
 				elif r < 0.55:  # a giant's ribcage
 					for k in 6:
 						var x := p.x + k * 46 * sc
@@ -98,6 +107,35 @@ class Back extends Node2D:
 						var b := a + Vector2(s * (110 - k * 12), -70) * sc
 						draw_line(a, b, c, (10 - k) * sc, true); draw_line(b, b + Vector2(s * 26, -48) * sc, c, 4 * sc, true)
 			draw_rect(Rect2(0, by + 130, v.x, v.y), Color(c, 0.75))
+
+	# A mountain: smoking in the Tyrant Days, white-capped in the Long Winter.
+	func peak(p: Vector2, sc: float, c: Color, fire: bool) -> void:
+		var top := p + Vector2(0, -300) * sc
+		draw_colored_polygon(PackedVector2Array([p + Vector2(-330, 420) * sc, top + Vector2(-34 if fire else -4, 0) * sc, top + Vector2(34 if fire else 4, 0) * sc, p + Vector2(330, 420) * sc]), c)
+		if fire:
+			draw_line(top + Vector2(-30, 3) * sc, top + Vector2(30, 3) * sc, Color(1, 0.45, 0.15, 0.7), 7 * sc, true)
+			for k in 5: draw_circle(top + Vector2(k * 26 + sin(game.clock * 0.6 + k) * 8, -30 - k * 34) * sc, (22 + k * 9) * sc, Color(c, 0.55))
+		else: draw_colored_polygon(PackedVector2Array([top + Vector2(0, -2) * sc, top + Vector2(52, 118) * sc, top + Vector2(18, 90) * sc, top + Vector2(-6, 128) * sc, top + Vector2(-52, 112) * sc]), Color(1, 1, 1, 0.5))
+
+	# Fighting-machines on the skyline, and tanks with something in them.
+	func case_(p: Vector2, sc: float, r: float, c: Color) -> void:
+		if r < 0.55 or game.level.idx != 14:
+			if r > 0.75: return
+			var w := sin(game.clock * 0.7 + r * 20)
+			var h := p + Vector2(w * 14, -330 - r * 90) * sc
+			for k in 3:
+				var knee := h.lerp(p + Vector2((k - 1) * 120 + w * 20 * (k - 1), 420) * sc, 0.42) + Vector2((k - 1) * 46, -10) * sc
+				draw_line(h + Vector2((k - 1) * 14, 10) * sc, knee, c, 11 * sc, true); draw_line(knee, p + Vector2((k - 1) * 120 + w * 20 * (k - 1), 420) * sc, c, 8 * sc, true)
+			draw_colored_polygon(PackedVector2Array([h + Vector2(-46, 14) * sc, h + Vector2(-40, -24) * sc, h + Vector2(0, -46) * sc, h + Vector2(44, -26) * sc, h + Vector2(60, 0) * sc, h + Vector2(20, 18) * sc]), c)
+			draw_circle(h + Vector2(-50, 6) * sc, 24 * sc, c)
+			for k in 3: draw_line(h + Vector2(k * 16 - 14, 14) * sc, h + Vector2(k * 18 - 20 + sin(game.clock * 1.4 + k) * 12, 92) * sc, c, 3.5 * sc, true)
+			draw_circle(h + Vector2(26, 0) * sc, 6 * sc, Color(0.55, 1, 0.5, 0.75))
+			return
+		var b := Rect2(p + Vector2(-70, -260) * sc, Vector2(140, 330) * sc)
+		draw_rect(b, Color(game.level.pal[2], 0.13)); draw_rect(b, c, false, 9 * sc)
+		draw_rect(Rect2(b.position + Vector2(-14, 330) * sc, Vector2(168, 400) * sc), c)
+		draw_circle(p + Vector2(8, -30) * sc, 40 * sc, c); draw_circle(p + Vector2(30, -92) * sc, 25 * sc, c)   # it is standing very still
+		draw_line(p + Vector2(8, -30) * sc, p + Vector2(30, -92) * sc, c, 26 * sc, true); draw_line(p + Vector2(-20, -20) * sc, p + Vector2(-24, 66) * sc, c, 14 * sc, true); draw_line(p + Vector2(28, -10) * sc, p + Vector2(30, 66) * sc, c, 14 * sc, true)
 
 	# Giant clubmosses and horsetails: the forest that became coal.
 	func scale_tree(p: Vector2, sc: float, r: float, c: Color, i: int) -> void:
@@ -139,13 +177,33 @@ class Front extends Node2D:
 		if game.goes_on():   # the seam at the end of an era
 			var p := Vector2(lv.exit_.get_center().x + 20, lv.exit_.end.y)
 			draw_texture_rect(game.glow, Rect2(p - Vector2(230, 260), Vector2(460, 420)), false, Color(1, 0.6, 0.2, 0.55 + 0.15 * sin(game.clock * 2)))
-			for k in 9: draw_circle(p + Vector2((k - 4) * 17, -4 - (k % 3) * 5), 15 - absf(k - 4) * 1.5, Color("120b09") if k % 2 else Color("2b1a12"))
-			for k in 5: draw_line(p + Vector2((k - 2) * 24 - 8, -14), p + Vector2((k - 2) * 24 + 8, -8), Color(1, 0.55, 0.15, 0.6 + 0.4 * sin(game.clock * 3 + k)), 3.0, true)
+			if Level.era_id(lv.idx) == "modern":   # something above is lifting things up
+				draw_colored_polygon(PackedVector2Array([p + Vector2(-26, -192), p + Vector2(26, -192), p + Vector2(74, 0), p + Vector2(-74, 0)]), Color(0.5, 1, 0.5, 0.35 + 0.1 * sin(game.clock * 5)))
+				for k in 6: draw_circle(p + Vector2(sin(k * 2.2) * 40, -fposmod(game.clock * 60 + k * 33, 190)), 4, Color("fff2b8"))
+			else: for k in 9: draw_circle(p + Vector2((k - 4) * 17, -4 - (k % 3) * 5), 15 - absf(k - 4) * 1.5, Color("120b09") if k % 2 else Color("2b1a12"))
+			if Level.era_id(lv.idx) != "modern": for k in 5: draw_line(p + Vector2((k - 2) * 24 - 8, -14), p + Vector2((k - 2) * 24 + 8, -8), Color(1, 0.55, 0.15, 0.6 + 0.4 * sin(game.clock * 3 + k)), 3.0, true)
+		for l in lv.lifts:
+			draw_rect(l, Color(0.5, 1, 0.5, 0.13 + 0.03 * sin(game.clock * 3))); draw_rect(l.grow_individual(-34, 0, -34, 0), Color(1, 0.95, 0.72, 0.1))
+			for k in 16: draw_circle(Vector2(l.position.x + 14 + fposmod(k * 47.0, l.size.x - 28), l.end.y - fposmod(game.clock * 190 + k * 97.0, l.size.y)), 2.5 + k % 3, Color(0.75, 1, 0.6, 0.6))
+			for y in [l.position.y, l.end.y - 8]: draw_rect(Rect2(l.position.x, y, l.size.x, 8), Color("c79a4a"))
+		if game.burn >= 0:
+			for k in 26:
+				var u := absf(fposmod(sin(k * 51.3) * 913.7, 1.0))
+				var y := lv.exit_.end.y - k * 26.0
+				draw_circle(Vector2(game.burn - 40 + sin(game.clock * 9 + k * 2.1) * 30, y), 60 + 30 * u, Color("8a1d10"))
+			for k in 26: draw_circle(Vector2(game.burn - 74 + sin(game.clock * 11 + k * 1.7) * 26, lv.exit_.end.y - k * 26.0), 54, Color("ff8f2a"))
+			draw_rect(Rect2(game.burn - 2100, lv.exit_.end.y - 700, 2030, 720), Color("ff8f2a"))
 		if lv.shrine != null and not game.player.knows(lv.gift):
 			var p: Vector2 = lv.shrine + Vector2(0, -46 + sin(game.clock * 2) * 6)
 			draw_texture_rect(game.glow, Rect2(p - Vector2(130, 130), Vector2(260, 260)), false, Color(1, 0.75, 0.3, 0.7))
 			if lv.gift == "slam":
 				for k in 3: draw_polyline(PackedVector2Array([p + Vector2(-20, -24 + k * 16), p + Vector2(0, -8 + k * 16), p + Vector2(20, -24 + k * 16)]), Color("ffd98a"), 6.0, true)
+			elif lv.gift == "roar":
+				for k in 3: draw_arc(p + Vector2(-20, 0), 16 + k * 14, -0.8, 0.8, 12, Color("ffd98a"), 6.0, true)
+			elif lv.gift == "twice":
+				for k in 2: draw_polyline(PackedVector2Array([p + Vector2(-20 + k * 20, -18), p + Vector2(-2 + k * 20, 0), p + Vector2(-20 + k * 20, 18)]), Color("ffd98a"), 7.0, true)
+			elif lv.gift == "deflect":
+				draw_line(p + Vector2(-20, -20), p + Vector2(20, 20), Color("ffd98a"), 7.0, true); draw_line(p + Vector2(20, -20), p + Vector2(-20, 20), Color("ffd98a"), 7.0, true); draw_circle(p, 7, Color.WHITE)
 			else:
 				for k in 3: draw_line(p + Vector2(-18 + k * 14, -20), p + Vector2(-8 + k * 14, 20), Color("ffd98a"), 6.0, true)
 		for s in lv.signs if game.mode == "play" and game.cap_t <= 0 and game.card_t <= 0 else []:
@@ -158,10 +216,32 @@ class Front extends Node2D:
 			if s[2] == "rock":
 				draw_circle(s[0], 20, Color("07090e")); draw_circle(s[0], 17, Color("52656e")); draw_circle(s[0] + Vector2(-5, -5), 7, Color("7b929c"))
 			elif s[2] == "ice": draw_colored_polygon(PackedVector2Array([s[0] + Vector2(-10, -34), s[0] + Vector2(10, -34), s[0] + Vector2(0, 22)]), Color("dff3ff"))
+			elif s[2] == "meteor":
+				draw_texture_rect(game.glow, Rect2(s[0].x - 60, s[5] - 34, 120, 52), false, Color(1, 0.3, 0.1, 0.75))
+				if s[0].y < s[4]: continue
+				for k in 5: draw_circle(s[0] - Vector2(sin(game.clock * 20 + k) * 4, k * 20), 19 - k * 3, Color(1, 0.6 - k * 0.09, 0.15, 0.8 - k * 0.14))
+				draw_circle(s[0], 17, Color("2a120c")); draw_circle(s[0] + Vector2(-4, 5), 9, Color("ffc34d"))
+			elif s[2] == "smoke":
+				if s[1].y > 0: draw_line(s[0] - Vector2(0, 26), s[0], Color("aebcc2"), 14, true)
+				else: for k in 7: draw_circle(s[0] + Vector2((k - 3) * 15 + sin(game.clock * 2 + k) * 5, -14 - (k * 5 % 3) * 11), 24 * minf(1, s[3] * 2), Color(0.02, 0.02, 0.03, 0.85))
+			elif s[2] in ["bolt", "back", "blade"]:
+				var u: Vector2 = s[1].normalized()
+				var c := Color("ff9a4a") if s[2] == "blade" else Color("ffd98a") if s[2] == "back" else Color("ffb060")
+				if s[2] == "blade": draw_arc(s[0] - u * 30, 40, u.angle() - 0.8, u.angle() + 0.8, 14, c, 8, true)
+				else: draw_line(s[0] - u * 26, s[0], Color(c, 0.5), 13, true); draw_circle(s[0], 9, c); draw_circle(s[0], 5, Color.WHITE)
 			elif s[2] == "venom":
 				draw_circle(s[0], 13, Color(0.6, 0.9, 0.2, 0.3)); draw_circle(s[0], 8, Color("b6e63a")); draw_circle(s[0] - s[1] * 0.02, 5, Color("7fae1f"))
 			else:
 				for k in 4: draw_colored_polygon(PackedVector2Array([s[0] + Vector2(k * 13 - 30, 0), s[0] + Vector2(k * 13 - 12, 0), s[0] + Vector2(k * 13 - 21 + signf(s[1].x) * 8, -22 - 18 * absf(sin(game.clock * 20 + k)))]), Color("cfe6ea"))
+		for e in game.enemies:   # the heat-ray: a thread of light first, then the ray itself
+			if e.kind == "tripod" and e.move == "ray" and e.st in ["wind", "act"]:
+				var a: Vector2 = e.position + Vector2(e.face * 66, -170 + e.art.crouch * 40)
+				var x: float = lv.arena.end.x if e.face > 0 else lv.arena.position.x
+				var b := Vector2(x, e.position.y - 26)
+				if e.st == "wind": draw_line(a, e.position + Vector2(e.face * 90, -26), Color(1, 0.5, 0.2, 0.4), 2, true); draw_line(e.position + Vector2(e.face * 90, -26), b, Color(1, 0.5, 0.2, 0.55), 2, true)
+				else:
+					for q in [[34.0, Color(1, 0.4, 0.1, 0.35)], [20.0, Color(1, 0.75, 0.35, 0.8)], [8.0, Color.WHITE]]:
+						draw_line(a, e.position + Vector2(e.face * 90, -26), q[1], q[0] * 0.6, true); draw_line(e.position + Vector2(e.face * 90, -26), b, q[1], q[0], true)
 		for l in game.loot:
 			var p: Vector2 = l.n.position
 			draw_texture_rect(game.glow, Rect2(p - Vector2(80, 80), Vector2(160, 160)), false, Color(1, 0.8, 0.35, 0.6 + 0.2 * sin(game.clock * 5)))
@@ -209,9 +289,10 @@ class Weather extends Node2D:   # dust, spores, snow or embers
 		var v: Vector2 = game.view
 		var k: int = game.level.idx
 		var t := Time.get_ticks_msec() * 0.001
-		var fall: float = [9.0, -14.0, 75.0, -48.0, -11.0, 16.0, -55.0][k]
-		var c: Color = [Color(0.8, 0.95, 1, 0.22), Color(0.8, 1, 0.5, 0.35), Color(1, 1, 1, 0.75), Color(1, 0.55, 0.2, 0.7), Color(1, 1, 0.6, 0.35), Color(0.6, 1, 0.8, 0.35), Color(1, 0.55, 0.2, 0.75)][k]
-		for i in [26, 34, 70, 46, 34, 34, 54][k]:
+		var fall: float = [9.0, -14.0, 75.0, -48.0, -11.0, 16.0, -55.0, -9.0, 14.0, 60.0, 80.0, -8.0, 110.0, -22.0, -12.0, -18.0][k]
+		var c: Color = [Color(0.8, 0.95, 1, 0.22), Color(0.8, 1, 0.5, 0.35), Color(1, 1, 1, 0.75), Color(1, 0.55, 0.2, 0.7), Color(1, 1, 0.6, 0.35), Color(0.6, 1, 0.8, 0.35), Color(1, 0.55, 0.2, 0.75),
+				Color(1, 0.95, 0.6, 0.35), Color(1, 0.9, 0.8, 0.3), Color(1, 0.5, 0.2, 0.8), Color(1, 1, 1, 0.8), Color(0.9, 0.85, 0.7, 0.35), Color(0.85, 0.95, 1, 0.8), Color(0.85, 0.6, 1, 0.4), Color(0.6, 1, 0.95, 0.4), Color(1, 0.7, 0.9, 0.45)][k]
+		for i in [26, 34, 70, 46, 34, 34, 54, 30, 30, 70, 80, 34, 80, 40, 40, 46][k]:
 			var a := absf(fposmod(sin(i * 91.7) * 4375.5, 1.0))
 			var b := absf(fposmod(sin(i * 37.3) * 9137.3, 1.0))
 			var p := Vector2(fposmod(a * v.x * 1.3 - game.cam.x * (0.4 + b * 0.6) + sin(t * (0.4 + b) + i) * 30, v.x), fposmod(b * v.y + t * fall * (0.5 + a), v.y))
@@ -247,9 +328,10 @@ class Hud extends Node2D:
 			text(game.f_body, v.y * 0.36 + 146, "You wake as %s." % e.you, 34, Color(1, 1, 1, a))
 			if game.pass_note != "": text(game.f_body, v.y * 0.36 + 194, game.pass_note, 30, Color(1, 0.89, 0.65, a))
 			return
-		var gap := minf(38, (v.x - 340) / pl.max_hp)
-		for i in pl.max_hp:  # lives as fangs
-			var p := Vector2(122 + i * gap, 30)
+		var per: int = pl.max_hp if pl.max_hp < 11 else ceili(pl.max_hp / 2.0)
+		var gap := minf(38, (v.x - 340) / per)
+		for i in pl.max_hp:  # lives as fangs, in two rows once there are many
+			var p := Vector2(122 + (i % per) * gap, 30 + (i / per) * 44)
 			var on: bool = i < pl.hp
 			draw_colored_polygon(PackedVector2Array([p, p + Vector2(24, 0), p + Vector2(19, 22), p + Vector2(8, 38), p + Vector2(4, 18)]), Color("f4efdf") if on else Color(1, 1, 1, 0.14))
 		var c := Vector2(66, 60)
@@ -310,14 +392,17 @@ class Help extends Node2D:
 			["Claw", "The Claw button", "J or left click", "X"],
 			["Claw up", "Hold your thumb up and tap Claw", "Hold W and press J or click", "Hold up and press X"],
 			["Claw down", "In the air, %s. You bounce off hits" % game.pad.word("dive")],
-			["Pounce", "The Pounce button", "L, Shift or right click", "B, RB or RT"] if pl.can_dash else ["Pounce", "Not learned yet"],
+			["Pounce", "The Pounce button", "L, Shift or right click", "B, RB or RT"] if pl.can_dash and not pl.can_twice else ["Pounce", "The Pounce button. Twice in the air", "L, Shift or right click. Twice in the air", "B, RB or RT. Twice in the air"] if pl.can_dash else ["Pounce", "Not learned yet"],
 			["Slam", "In the air, %s" % game.pad.word("slam")] if pl.can_slam else ["Slam", "Not learned yet"],
+			["Roar", "%s. It stops small prey and breaks ice" % game.start_big(game.pad.word("roar"))] if pl.can_roar else [],
+			["Turn a blow", "Claw at the very moment something strikes"] if pl.can_deflect else [],
 			["Heal", "Hold Heal on the ground. Costs a third of your blood", "Hold H on the ground. Costs a third of your blood", "Hold Y on the ground. Costs a third of your blood"],
 			["Finish", "Claw a big animal again once it staggers"],
 			["Drop down", "On a thin ledge, aim down and jump"],
 			["Swim", "Each jump is a stroke. Aim down to dive"],
 			["Body parts", "Tap Body to change what you wear", "I or Tab to change what you wear", "View to change what you wear"] if pl.owned.size() > 0 else ["Body parts", "Torn from your kills. Wear them for new abilities"],
 			["Pause", "The button at the top right", "Esc or P", "Menu"]]
+		all = all.filter(func(q): return q.size() > 0)
 		if pl.has("talons"): all[5][1] += ". Eagle Talons hit for 3"
 		if pl.has("pedelegs"): all[2] = ["Climb", "Walk into a wall. Let go to hang still, up or down to crawl, jump to leap off"]
 		if pl.has("wings"): all[1] = ["Jump", all[1][n + 1] + ". Again in the air for a wingbeat"]
@@ -410,10 +495,10 @@ class Body extends Node2D:
 			var r: Rect2 = bs[id]
 			var wide := r.size.x > 250
 			var sp: Dictionary = Beast.SPEC[b.kind]
-			var span: float = {"head": sp.hs * 3.4, "leg": sp.H * 1.0 + sp.lw, "tail": sp.tail * 1.1, "wing": 60.0, "front": sp.L * 0.8}[b.only]
+			var span: float = {"head": sp.hs * 3.4, "leg": sp.H * 1.0 + sp.lw, "tail": sp.tail * 1.1, "wing": 60.0, "front": sp.L * 0.8, "torso": sp.L}[b.only]
 			if b.kind in ["scorp", "queen"] and b.only == "leg": span = sp.ch * 3.4
 			elif b.kind == "pede": span = 27.0 if b.only == "leg" else 56.0
-			b.scale = Vector2.ONE * (54.0 if wide else 27.0) / span
+			b.scale = Vector2.ONE * (54.0 if wide else 27.0) / span * (0.8 if sp.head == "dino" and b.only == "head" else 1.0)
 			b.position = r.position + (Vector2(48, r.size.y * 0.5) if wide else Vector2(r.size.x - 34, r.size.y - 24))
 			if b.kind in ["scorp", "queen"] and b.only == "leg": b.position.x -= 14 if wide else 10
 			if b.kind == "pede": b.position.y += 12 * b.scale.y
@@ -424,7 +509,7 @@ class Body extends Node2D:
 		var f: Font = game.f_body
 		draw_rect(Rect2(Vector2.ZERO, v), Color(0.03, 0.04, 0.06, 0.99))
 		draw_string(game.f_head, Vector2(28, 64), "KEEP ONE" if game.mode == "heir" else "YOUR BODY", HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color("d3131f"))
-		if game.mode == "heir": draw_string(f, Vector2(270, 60) if v.x > v.y else Vector2(28, 116), "%s it again to take it with you. The rest sinks into the peat." % ("Tap" if game.pad.used else "Choose"), HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("ffe2a6"))
+		if game.mode == "heir": draw_string(f, Vector2(270, 60) if v.x > v.y else Vector2(28, 116), ("%s it again to take it with you. " + Level.ERAS[Level.era_of(game.level.idx)].end) % ("Tap" if game.pad.used else "Choose"), HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("ffe2a6"))
 		var s := shut()
 		draw_rect(s, Color(1, 1, 1, 0.12))
 		draw_string(f, s.position + Vector2(0, 38), "Not yet" if game.mode == "heir" else "Close", HORIZONTAL_ALIGNMENT_CENTER, s.size.x, 30, Color.WHITE)
@@ -513,7 +598,7 @@ func relayout() -> void:
 func restart(area: int = Level.ERAS[0].areas[0]) -> void:   # a new hunt; body parts carry over unless wiped
 	clock = 0; kills = 0; deaths = 0
 	felled = []; got_hearts = []; cp_area = area; den = 0
-	player.can_dash = false; player.can_slam = false; player.heirs = []; player.max_hp = 5
+	player.can_dash = false; player.can_slam = false; player.can_roar = false; player.can_deflect = false; player.can_twice = false; player.heirs = []; player.max_hp = 5
 	respawn()
 
 func respawn() -> void:
@@ -530,7 +615,8 @@ func travel(area: int, back := false) -> void:
 	enemies.clear(); shots.clear(); fx.wipe()
 	level.load_area(area)
 	player.art.setup(Level.ERAS[Level.era_of(area)].body)
-	player.slam = false; player.slow = 0
+	player.slam = false; player.slow = 0; player.fury = 0; burn = -1; sky_t = 2.5
+	if area == 0 and player.can_dash: level.gift = "deflect"   # the pounce was learned eras ago
 	hanging = level.icicles.duplicate(); due.clear()
 	boss = null; focus = null; zoom_to = base_zoom()
 	populate()
@@ -538,7 +624,7 @@ func travel(area: int, back := false) -> void:
 	if back: player.face = -1
 	player.safe = player.position
 	player.vel = Vector2.ZERO; player.inv = 0; player.dash_t = 0
-	player.ice = area == 2
+	player.ice = level.icy()
 	player.visible = true
 	rested = -1 if back else den
 	cam = player.position
@@ -560,7 +646,8 @@ func populate(arriving := true) -> void:
 
 func bring(k: int) -> Enemy:
 	var s: Array = level.spawns[k]
-	var e := Enemy.new().setup(s[0], Level.at(s[1], s[2]), self, s.size() > 3)
+	var e := Enemy.new().setup(s[0], Level.at(s[1], s[2]), self, s.size() > 3 and s[3] == "elite")
+	e.glass = s.size() > 3 and s[3] == "glass"
 	e.tag = "%d:%d" % [level.idx, k]
 	if e.swims(): e.pool = level.pool_at(s[1], s[2] - 1)
 	actors.add_child(e); actors.move_child(e, 0)
@@ -580,7 +667,7 @@ func returning() -> void:
 # --- saving ---------------------------------------------------------------
 
 func save_game() -> void:
-	var d := {v = 1, area = cp_area, den = den, owned = player.owned, worn = player.worn, dash = player.can_dash, slam = player.can_slam, heirs = player.heirs, max_hp = player.max_hp,
+	var d := {v = 1, area = cp_area, den = den, owned = player.owned, worn = player.worn, dash = player.can_dash, slam = player.can_slam, roar = player.can_roar, deflect = player.can_deflect, twice = player.can_twice, heirs = player.heirs, max_hp = player.max_hp,
 		felled = felled, hearts = got_hearts, clock = clock, kills = kills, deaths = deaths, luck = luck, sound = sfx.on, buzz = buzz, full = full}
 	if not other.is_empty(): d.other = other
 	saved = d
@@ -611,7 +698,7 @@ func load_save(d: Dictionary) -> void:
 	player.worn = {}
 	for s in d.worn: if Parts.ALL.has(d.worn[s]): player.worn[s] = d.worn[s]
 	player.art.graft = player.worn
-	player.can_dash = d.dash; player.can_slam = d.get("slam", false); player.max_hp = int(d.max_hp)
+	player.can_dash = d.dash; player.can_slam = d.get("slam", false); player.can_roar = d.get("roar", false); player.can_deflect = d.get("deflect", false); player.can_twice = d.get("twice", false); player.max_hp = int(d.max_hp)
 	player.heirs = d.get("heirs", []); other = d.get("other", {})
 	felled = d.felled; got_hearts = d.hearts
 	clock = d.clock; kills = int(d.kills); deaths = int(d.deaths); luck = d.luck
@@ -771,6 +858,7 @@ func step(dt: float) -> void:
 		_loot(dt)
 		_contact()
 		_places()
+		if mode == "play": _doom(dt)
 		if due.size() > 0 and mode == "play": returning()
 	fx.step(dt)
 	var look: Vector2 = focus if focus != null else player.position + Vector2(player.face * 70, -50)
@@ -786,6 +874,9 @@ func _process(_dt: float) -> void:
 	if desktop and get_tree().root.mode != Window.MODE_MINIMIZED:   # the system can change it too
 		full = get_tree().root.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 	for n in [hud, pad, water, weather, world.get_node("Front"), get_child(0).get_child(0)]: n.queue_redraw()
+
+func start_big(s: String) -> String:
+	return s[0].to_upper() + s.substr(1)
 
 func say(s: String, t := 1.7) -> void:
 	caption = s; cap_t = t
@@ -829,7 +920,10 @@ func _places() -> void:
 	for a in level.vents:
 		if burning(a) > 0.4 and player.inv <= 0 and Rect2(a[0] * T + 6, a[1] * T - 118, T - 12, 118).intersects(player.box()): hurt(Vector2(signf(player.position.x - (a[0] + 0.5) * T), -0.6))
 	if level.shrine != null and not player.knows(level.gift) and player.position.distance_to(level.shrine) < 62:
-		if level.gift == "slam": player.can_slam = true; hint = "You learned to SLAM. In the air, %s" % pad.word("slam")
+		if level.gift == "roar": player.can_roar = true; hint = "You learned to ROAR. %s" % start_big(pad.word("roar"))
+		elif level.gift == "deflect": player.can_deflect = true; hint = "You learned to TURN A BLOW. Claw at the very moment something strikes"
+		elif level.gift == "twice": player.can_twice = true; hint = "You learned to pounce TWICE before you land"
+		elif level.gift == "slam": player.can_slam = true; hint = "You learned to SLAM. In the air, %s" % pad.word("slam")
 		else: player.can_dash = true; hint = "You learned to POUNCE. %s, even in mid-air" % pad.word("dash") + (". Slam is now thumb down and Pounce" if player.can_slam and pad.used else ". Slam is now down and Pounce" if player.can_slam else "")
 		hint_t = 6
 		sfx.play("roar"); shake = 8; red = 0.5
@@ -838,7 +932,7 @@ func _places() -> void:
 	if boss and not boss.awake and level.arena.has_point(player.position - Vector2(0, 10)):
 		boss.awake = true; boss.cd = 1.4
 		level.shut = true
-		sfx.play("roar", 5, 0.8); shake = 14
+		sfx.play("ulla" if boss.kind == "tripod" else "roar", 5, 0.8); shake = 14
 		boss.art.jaw = 1
 		hint = BOSS[boss.kind][1]; hint_t = 2.2
 	if level.spiked(player.position):
@@ -849,6 +943,29 @@ func burning(a: Array) -> float:
 	if a.size() > 2 and not (boss and is_instance_valid(boss) and boss.awake and boss.stag <= 0 and boss.hp <= boss.max_hp / 2): return 0.0
 	var u := fposmod(clock + a[0] * 0.37, 3.4)
 	return 0.0 if u < 1.7 else -1.0 if u < 2.6 else minf(1, minf((u - 2.6) * 8, (3.4 - u) * 5))
+
+# What the place itself does: burning rocks, the fire front, tar.
+func _doom(dt: float) -> void:
+	if level.tarry(player.position - Vector2(0, 44)): hurt(Vector2.UP, true); return
+	if level.sky and not (boss and is_instance_valid(boss) and boss.awake):
+		sky_t -= dt
+		if sky_t <= 0:
+			sky_t = randf_range(1.0, 1.9)
+			if level.dens.all(func(p): return p.distance_to(player.position) > 330): meteor(player.position.x + player.vel.x * 0.9 + randf_range(-70, 230) * player.face)
+	if level.chase > 0 and boss == null and player.position.x > level.chase:
+		if burn < 0: burn = level.chase - 460; sfx.play("roar", 6, 0.5); say("RUN", 1.4)
+		burn = maxf(burn + 236 * dt, player.position.x - 820)
+		shake = maxf(shake, 3.5)
+		if player.position.x < burn + 26: burn -= 330; hurt(Vector2(1, -0.6)); player.position.x += 4
+	else: burn = -1
+
+func meteor(x: float, up := 0.0) -> void:
+	var c := Vector2i(int(x / T), int((player.position.y - 20) / T))
+	if level.tile(c.x, c.y) == 1: return
+	var a := c.y; var b := c.y
+	while level.tile(c.x, a - 1) != 1: a -= 1
+	while level.tile(c.x, b + 1) not in [1, 3, 4]: b += 1
+	shots.append([Vector2(x, a * T - 20 + up), Vector2(0, 150), "meteor", 6.0, a * T, (b + 1) * T])
 
 func goes_on() -> bool:
 	return level.exit_.has_area() and Level.beside(level.idx, 1) < 0
@@ -873,21 +990,56 @@ func _contact() -> void:
 	if player.inv > 0 or player.dash_t > 0 or player.slam or mode != "play": return
 	var b := player.box()
 	for e in enemies:
-		if e.stag > 0 or e.flipped > 0 or e.held > 0: continue
+		if e.stag > 0 or e.flipped > 0 or e.held > 0 or (e.move == "stride" and e.st == "act"): continue   # a stride goes over your head
 		if (e.strike.has_area() and e.strike.intersects(b)) or e.box().grow(-5 if not e.boss else -16).intersects(b):
-			hurt(Vector2(signf(player.position.x - e.position.x), -0.6)); return
+			if turned(e): return
+			hurt(Vector2(signf(player.position.x - e.position.x), -0.6), false, 2 if e.boss and heavy() else 1); return
 	for s in shots:
+		if s[2] in ["blade", "back"] or (s[2] == "meteor" and s[0].y < s[4] + 20): continue
 		if Rect2(s[0] - Vector2(16, 26), Vector2(32, 34)).intersects(b):
 			hurt(Vector2(signf(s[1].x), -0.6)); return
 
-func hurt(dir: Vector2, spikes := false) -> void:
+# After three eras of hearts, guardians hit for 2.
+func heavy() -> bool:
+	return player.can_roar or player.can_twice
+
+# A claw thrown in the moment something strikes turns it aside.
+func turned(e: Enemy) -> bool:
+	if not player.can_deflect or player.art.swipe < 0.35 or e.st != "act" or signf(e.position.x - player.position.x) != player.face: return false
+	player.inv = 0.4; player.blood = minf(100, player.blood + 10)
+	player.vel.x = -player.face * 240; player.lock = 0.1
+	sfx.play("hit", 3, 2.8); shake = 8; frozen = 0.1
+	fx.dust(player.position + Vector2(player.face * 40, -30), 20, Color("fff2b8"), 380)
+	if not e.boss: e.held = 1.0
+	return true
+
+# Stops small prey, brings down icicles and breaks walls of ice.
+func bellow(p: Player) -> void:
+	sfx.play("roar", 4, 1.25); shake = maxf(shake, 12); rumble(80)
+	for k in 3: fx.arc(p.position + Vector2(p.face * (30 + k * 40), -28), 0.0 if p.face > 0 else PI, 70 + k * 34)
+	for e in enemies:
+		if e.stag <= 0 and e.position.distance_to(p.position) < 340 and (not e.big() or e.kind == "selenite"): e.held = 1.4; e.strike = Rect2()
+	for c in hanging.duplicate():
+		if Level.at(c[0], c[1]).distance_to(p.position) < 560: hanging.erase(c); shots.append([Level.at(c[0], c[1]) + Vector2(0, 36), Vector2(0, 40), "ice", 5.0])
+	var at := Vector2i(p.position / T)
+	for y in range(at.y - 6, at.y + 6): for x in range(at.x - 6, at.x + 7):
+		if level.rotten(x, y, 6):
+			for q in level.smash(x, y, 6): fx.dust(q, 12, Color("dff3ff"), 340)
+			sfx.play("crunch", 5, 1.5)
+
+func sunk(e: Enemy) -> void:
+	kills += 1
+	if e.size > 1: felled.append(e.tag)
+	enemies.erase(e); e.queue_free(); say("THE TAR KEEPS IT", 1.2); sfx.play("squelch", 2, 0.5)
+
+func hurt(dir: Vector2, spikes := false, much := 1) -> void:
 	if mode != "play" or (player.inv > 0 and not spikes): return
-	if not spikes and player.has("hide") and player.hide_cd <= 0:
-		player.hide_cd = 12; player.inv = 0.9; player.vel = Vector2(dir.x * 260, -200); player.lock = 0.12
+	if not spikes and (player.has("hide") or player.has("shield")) and player.hide_cd <= 0:
+		player.hide_cd = 12 if player.has("hide") else 6; player.inv = 0.9; player.vel = Vector2(dir.x * 260, -200); player.lock = 0.12
 		sfx.play("hit", 0, 0.6); shake = 6
 		fx.dust(player.position - Vector2(0, 26), 16, Color("7f9f72"), 260)
 		return
-	player.hp -= 1
+	player.hp -= much
 	player.inv = 1.2
 	player.dash_t = 0; player.slam = false
 	rumble(70)
@@ -921,6 +1073,7 @@ func slam(p: Player) -> void:
 		if not r.intersects(e.box()): continue
 		met = true
 		if e.kind == "pede" and e.stag <= 0: e.flipped = 3.2; e.strike = Rect2(); e.vel = Vector2(0, -260); sfx.play("crunch", 2)
+		elif e.kind == "selenite" and e.stag <= 0: e.held = 1.4
 		elif not e.big(): e.held = 0.5
 		hit(e, 3 if p.has("plates") else 2, Vector2(signf(e.position.x - p.position.x), -0.4))
 	if mode != "play": return
@@ -940,15 +1093,19 @@ func claw(r: Rect2, d: Vector2, dmg := 1) -> bool:
 	for e in enemies.duplicate():
 		if r.intersects(e.box()): 
 			if player.has("jaws") and not got and player.combo % 3 == 2: dmg += 2; sfx.play("crunch", 3)
+			if player.has("rexjaws") and not got and player.combo % 4 == 3: dmg = maxi(5, dmg); sfx.play("crunch", 4, 0.7)
 			got = true; hit(e, dmg, d)
 	for s in shots.duplicate():
-		if s[2] in ["rock", "ice", "venom"] and r.has_point(s[0]): shots.erase(s); fx.dust(s[0], 12); got = true
+		if s[2] in ["venom", "bolt"] and player.can_deflect and r.has_point(s[0]):   # straight back where it came from
+			s[1] = -s[1].normalized() * 620 if s[2] == "bolt" else Vector2(d.x * 560, -120); s[2] = "back"; s[3] = 1.4; got = true; sfx.play("hit", 2, 2.6)
+		elif s[2] in ["rock", "ice", "venom", "bolt", "meteor"] and r.has_point(s[0]): shots.erase(s); fx.dust(s[0], 12); got = true
 	return got
 
 func pounce_hits(p: Player) -> void:
 	for e in enemies.duplicate():
 		if e not in p.struck and p.box().grow(8).intersects(e.box()):
-			p.struck.append(e); hit(e, 3 if p.has("fin") else 1, Vector2(p.face, 0))
+			p.struck.append(e); hit(e, 3 if p.has("fin") else 2 if p.has("horns") else 1, Vector2(p.face, 0))
+			if p.has("horns") and is_instance_valid(e) and not e.boss: e.held = 0.8
 
 func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 	if e.boss and not e.awake: return
@@ -959,11 +1116,13 @@ func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 		sfx.play("hit", -2, 2.6); fx.dust(e.position - Vector2(signf(e.position.x - player.position.x) * e.hw * 0.7, e.hh * 0.6), 7, Color("ffe2a6"), 260)
 		return
 	if player.has("pincers") and not bleeding and not e.big(): e.held = 0.7
+	if player.has("sickle") and not bleeding and e.hp == e.max_hp: dmg = maxi(3, dmg)
 	e.hp -= dmg
+	if player.has("sabres") and e.big() and not e.boss and e.hp <= e.max_hp * 0.25: e.hp = 0
 	if player.has("fangs") and not bleeding and e.bleed <= 0: e.bleed = 1.1
 	e.art.flash = 1.0
 	if player.has("frost") and not bleeding: e.chill = 1.5
-	player.blood = minf(100, player.blood + (0 if bleeding else 19 if player.has("mane") else 11))
+	player.blood = minf(100, player.blood + (0 if bleeding else 19 if player.has("mane") else 22 if player.has("ribbon") else 11))
 	player.art.gore = minf(1, player.art.gore + 0.07)
 	var at := e.position + Vector2(clampf(player.position.x - e.position.x, -e.hw * 0.7, e.hw * 0.7), -e.hh * 0.55)
 	fx.spray(at, (d + Vector2(0, -0.35)).normalized(), 16, 420.0, 0.7, e.kind)
@@ -980,7 +1139,7 @@ func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 		else: die(e, d)
 
 func die(e: Enemy, d: Vector2) -> void:
-	kills += 1; ate()
+	kills += 1; ate(); player.fury = 8.0 if player.has("packjaws") else 0.0
 	if e.boss or e.size > 1: felled.append(e.tag)
 	rumble(40)
 	enemies.erase(e)
@@ -989,7 +1148,8 @@ func die(e: Enemy, d: Vector2) -> void:
 	if d.y > 0.5: how = "burst"
 	tear(e.kind, e.position, e.face, d, how, e.size)
 	drop_part(e.kind, e.position)
-	say({"head": ["DECAPITATED", "HEADLESS"], "half": ["TORN IN HALF", "GUTTED"], "burst": ["RIPPED APART", "SHREDDED"]}[how].pick_random(), 1.1)
+	say({"head": ["DECAPITATED", "HEADLESS"], "half": ["TORN IN HALF", "GUTTED"], "burst": ["RIPPED APART", "SHREDDED"]}[how].pick_random() if Beast.SPEC[e.kind].head != "star" else ["SMASHED OPEN", "SLAIN, AFTER ALL", "SCRAPPED"].pick_random(), 1.1)
+	if e.glass: fx.dust(e.position - Vector2(0, e.hh * 0.5), 26, Color("8fe9e0"), 420); sfx.play("crunch", 0, 2.2)
 	sfx.play("crunch"); sfx.play("squelch", 3, 0.8)
 	shake = 11; frozen = 0.08
 	player.blood = minf(100, player.blood + 12)
@@ -999,8 +1159,10 @@ func ate() -> void:   # the gulper's maw feeds you
 	player.meals += 1
 	if player.has("maw") and player.meals % 2 == 0 and player.hp < player.max_hp: player.hp += 1; sfx.play("heal")
 
-func hatch(p: Vector2) -> void:
-	var e := Enemy.new().setup("scorp", p, self).whelp()
+func hatch(p: Vector2, kind := "scorp") -> void:
+	var e := Enemy.new().setup(kind, p, self)
+	if kind == "scorp": e.whelp()
+	else: e.glass = true; fx.dust(p - Vector2(0, 30), 30, Color("8fe9e0"), 400)
 	e.tag = "whelp"; e.face = signf(player.position.x - p.x); e.vel = Vector2(e.face * 60, -300)
 	actors.add_child(e); enemies.append(e)
 
@@ -1011,7 +1173,7 @@ func tear(kind: String, p: Vector2, face: float, d: Vector2, how: String, size :
 	fx.spray(mid, d + Vector2(0, -0.6), 46, 560, 0.9, kind)
 	fx.spray(mid, Vector2.UP, 26, 480, 1.4, kind)
 	var end := mid + Vector2(face * s.L * 0.6, -4)
-	if kind == "eagle":
+	if kind in ["eagle", "ptero", "tera"]:
 		fx.gib(kind, "head", end, face, v + Vector2(0, -190))
 		for k in 2: fx.gib(kind, "wing", mid, face, v.rotated(randf_range(-0.9, 0.9)))
 		fx.gib(kind, "torso", mid, face, v * 0.4, true)
@@ -1026,7 +1188,12 @@ func tear(kind: String, p: Vector2, face: float, d: Vector2, how: String, size :
 		for k in 3: fx.gib(kind, ["front", "tail", "rear"][k], mid + Vector2((k - 1) * 42 * size, 0), face, v.rotated((k - 1) * 0.5) * 0.7, false, size)
 		for k in 3: fx.gib(kind, "leg", mid, face, v.rotated(randf_range(-1.1, 1.1)), false, size)
 		return
-	if kind in ["shark", "gulper"]:
+	if kind == "flyer":
+		fx.gib(kind, "head", end, face, v + Vector2(0, -190))
+		for k in 3: fx.gib(kind, "tail", mid, face, v.rotated(randf_range(-1.2, 1.2)))
+		fx.gib(kind, "torso", mid, face, v * 0.4)
+		return
+	if kind in ["shark", "gulper", "mosa", "seal"]:
 		fx.gib(kind, "head", end, face, v + Vector2(0, -190))
 		fx.gib(kind, "torso", mid, face, v * 0.5, true)
 		fx.gib(kind, "tail", mid - Vector2(face * 40, 0), face, v * 0.6 + Vector2(-face * 150, -120))
@@ -1044,7 +1211,7 @@ func wait(t: float) -> void:
 # A staggered beast can be finished: three bites, then something comes off.
 func execute(e: Enemy) -> void:
 	mode = "kill"
-	var low: bool = e.kind in ["croc", "komodo", "scorp", "pede", "queen"]
+	var low: bool = e.kind in ["croc", "komodo", "scorp", "pede", "queen", "mosa", "seal"]
 	if e.boss or e.size > 1: felled.append(e.tag)
 	var side := signf(player.position.x - e.position.x)
 	if side == 0: side = -e.face
@@ -1083,12 +1250,12 @@ func execute(e: Enemy) -> void:
 		enemies.erase(e); e.visible = false
 		tear(e.kind, e.position, side, Vector2(-side * 0.4, -1), "half", e.size)
 	else:
-		say(BOSS[e.kind][2] if e.boss else "THE KING IS HEADLESS" if e.kind == "lion" else "DECAPITATED", 2.0)
+		say(BOSS[e.kind][2] if e.boss else "THE KING IS HEADLESS" if e.kind == "lion" else "SMASHED OPEN" if s.head == "star" else "DECAPITATED", 2.0)
 		e.art.headless = true
 		fx.gib(e.kind, "head", e.position + Vector2(side * (s.L * 0.6 * e.size), -e.hh * 0.8), side, Vector2(side * 210, -640), false, e.size)
 	var stump: Vector2 = e.position + e.art.neck() * Vector2(side, 1) * e.size
 	for k in (9 if not e.boss else 18):  # arterial spray in pulses
-		if not low: fx.spray(stump, Vector2(side * 0.35, -1), 15 if k % 3 else 34, 640, 0.28)
+		if not low: fx.spray(stump, Vector2(side * 0.35, -1), 15 if k % 3 else 34, 640, 0.28, e.kind)
 		else: fx.spray(throat, Vector2.UP, 14, 460, 0.8, e.kind)
 		await wait(0.085)
 	Engine.time_scale = 1
@@ -1097,11 +1264,11 @@ func execute(e: Enemy) -> void:
 		fx.gib(e.kind, "front", e.position + Vector2(side * s.L * 0.25, -s.H), side, Vector2(side * 90, -60), false, e.size)
 		fx.gib(e.kind, "rear", e.position - Vector2(side * s.L * 0.25, s.H), side, Vector2(-side * 90, -60), false, e.size)
 		sfx.play("boom")
-	var was_bear := e.kind == "bear"
+	var was_last := e.kind == "tripod"
 	var was_boss := e.boss
 	drop_part(e.kind, e.position)
 	e.queue_free()
-	kills += 1; ate()
+	kills += 1; ate(); player.fury = 8.0 if player.has("packjaws") else 0.0
 	player.hp = mini(player.max_hp, player.hp + (2 if player.has("mane") else 1)); player.blood = 100
 	pa.rotation = 0; pa.head_rot = 0; pa.jaw = 0
 	player.position = Vector2(clampf(player.position.x, 3 * T, (level.W - 5) * T), y - 1)
@@ -1112,9 +1279,9 @@ func execute(e: Enemy) -> void:
 		boss = null; shots.clear()
 		for q in enemies.duplicate(): if q.tag == "whelp": die(q, Vector2.UP)
 		level.shut = false
-		sfx.play("roar", 5, 1.2)
+		sfx.play("roar" if not was_last else "ulla", 5, 1.2 if not was_last else 0.6)
 		save_game()
-	if was_bear:
+	if was_last:
 		await wait(5.0)   # time to grab what it dropped
 		while mode in ["body", "pause"]: await wait(0.3)
 		if mode == "play": mode = "won"; cap_t = 0; sel = 0; save_game()
@@ -1122,7 +1289,7 @@ func execute(e: Enemy) -> void:
 # --- body parts -----------------------------------------------------------
 
 func drop_part(kind: String, p: Vector2) -> void:
-	var id := Parts.roll(kind, player.owned + loot.map(func(l): return l.id), luck)
+	var id := Parts.roll(kind, player.owned + loot.map(func(l): return l.id), luck, Level.era_id(level.idx))
 	if id == "":
 		luck += 0.15
 		return
@@ -1130,7 +1297,7 @@ func drop_part(kind: String, p: Vector2) -> void:
 	var b := Beast.new().setup(kind)
 	b.only = Parts.ALL[id].icon
 	b.gore = 1
-	b.scale = Vector2.ONE * (0.9 if kind not in ["bear", "polar", "queen"] else 0.5)
+	b.scale = Vector2.ONE * (0.9 if kind not in BOSS and kind != "carno" else 0.5)
 	b.position = p - Vector2(0, 40)
 	actors.add_child(b)
 	loot.append({id = id, n = b, vel = Vector2(0, -420), life = 0.0})
@@ -1172,10 +1339,23 @@ func _shots(dt: float) -> void:
 	for s in shots:
 		s[3] -= dt
 		if s[2] in ["rock", "ice"]: s[1].y += 760 * dt
+		elif s[2] == "smoke" and s[1].y > 0:
+			s[1].y += 700 * dt
+			if level.solid(s[0] + s[1] * dt + Vector2(0, 4)): s[0].y = level.arena.end.y - 2; s[1] = Vector2.ZERO; s[3] = 2.2; sfx.play("squelch", -6, 0.5)
 		elif s[2] == "venom": s[1].y += 680 * dt
+		elif s[2] == "meteor": s[1].y += 520 * dt
 		s[0] += s[1] * dt
 		if (s[2] in ["ice", "venom"] or (s[2] == "rock" and s[0].y > level.arena.position.y + T)) and level.solid(s[0] + Vector2(0, 14)):
 			fx.dust(s[0], 14); sfx.play("hit", -6, 0.6); continue
+		if s[2] == "meteor" and s[0].y > s[5] - 12:
+			fx.dust(s[0], 22, Color("ff8f2a"), 320); sfx.play("boom", -8, 1.4); shake = maxf(shake, 4); continue
+		if s[2] in ["bolt", "blade", "back"]:
+			if level.solid(s[0]): fx.dust(s[0], 6, Color("fff2b8"), 160); continue
+			if s[2] != "bolt":
+				var met := false
+				for e in enemies.duplicate():
+					if e.stag <= 0 and e.box().grow(8).has_point(s[0]): met = true; hit(e, 1 if s[2] == "blade" else 3, Vector2(signf(s[1].x), 0)); break
+				if met: continue
 		if s[2] == "wave" and level.solid(s[0] - Vector2(0, 10)): continue
 		if s[3] > 0: keep.append(s)
 	shots = keep

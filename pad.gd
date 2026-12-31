@@ -129,6 +129,7 @@ func read() -> Dictionary:
 
 # The word for a control on whatever was used last.
 func word(k: String) -> String:
+	if k == "roar": return {"touch": "hold your left thumb up and tap Pounce", "keys": "hold W and press L or Shift", "pad": "hold up and press B or RT"}[dev]
 	if k == "slam":   # needs the stick only once the pounce shares its button
 		if game.player.can_dash: return {"touch": "hold your left thumb down and tap Pounce", "keys": "hold S and press L or Shift", "pad": "hold down and press B or RT"}[dev]
 		return {"touch": "tap Slam", "keys": "press L or Shift", "pad": "press B or RT"}[dev]

@@ -23,6 +23,7 @@ func _ready() -> void:
 	bank.dash = make(0.24, func(t, u): return (randf() - 0.5) * (1 - u) * 0.8 * sin(minf(1, u * 5) * PI / 2))
 	bank.hurt = make(0.35, func(t, u): return (sin(t * TAU * (300 - u * 190)) * 0.5 + (randf() - 0.5) * 0.4) * (1 - u))
 	bank.heal = make(0.55, func(t, u): return (sin(t * TAU * 330) + sin(t * TAU * 495)) * 0.2 * sin(u * PI))
+	bank.ulla = make(1.7, func(t, u): return (sin(t * TAU * (196 if fmod(t, 0.85) < 0.42 else 147) + sin(t * 34) * 0.8) * 0.5 + (fmod(t * 98, 1.0) - 0.5) * 0.25) * sin(u * PI) * 0.9)   # two sobbing notes
 	bank.boom = make(0.55, func(t, u): return (sin(t * TAU * (62 - u * 26)) + (randf() - 0.5) * 0.4) * (1 - u) * (1 - u))
 
 func make(secs: float, f: Callable) -> AudioStreamWAV:
@@ -51,8 +52,8 @@ func music(n: String) -> void:
 					if q >= 0 and q < 0.25: h += sin(q * TAU * (72 - q * 120)) * (1 - q * 4) * 0.9
 				return h + sin(t * TAU * 45) * 0.12 * (0.6 + 0.4 * sin(t * TAU * 5)))
 		else:   # whole cycles in 6 s, so the loop has no click
-			var f: float = {"0": 55.0, "1": 49.0, "2": 73.5, "3": 41.0, "4": 65.4, "5": 58.3, "6": 43.7}[n]
-			beds[n] = make(6.0, func(t, _u): return (sin(t * TAU * f) * 0.3 + sin(t * TAU * f * 1.5) * 0.17 * (0.5 + 0.5 * sin(t * TAU / 6)) + sin(t * TAU * f * 2 + sin(t * TAU / 3) * 2) * 0.1 + sin(t * TAU * f * 4) * 0.05 * (0.5 - 0.5 * cos(t * TAU / 3))) * 0.8)
+			var f: float = {"0": 55.0, "1": 49.0, "2": 73.5, "3": 41.0, "4": 65.4, "5": 58.3, "6": 43.7, "7": 61.7, "8": 51.9, "9": 38.9, "10": 69.3, "11": 46.2, "12": 36.7, "13": 77.8, "14": 55.0, "15": 41.2}[n]
+			beds[n] = make(6.0, func(t, _u): return (sin(t * TAU * f) * 0.3 + sin(t * TAU * f * 1.5) * 0.17 * (0.5 + 0.5 * sin(t * TAU / 6)) + sin(t * TAU * f * 2 + sin(t * TAU / 3) * 2) * 0.1 + sin(t * TAU * f * (6 if int(n) > 12 else 4)) * (0.09 if int(n) > 12 else 0.05) * (0.5 - 0.5 * cos(t * TAU / 3))) * 0.8)
 		beds[n].loop_mode = AudioStreamWAV.LOOP_FORWARD
 		beds[n].loop_end = beds[n].data.size() / 2
 	bed.stream = beds[n]

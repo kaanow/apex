@@ -26,7 +26,7 @@ class Stains extends Node2D:
 				if s[1] > 5: draw_line(s[0], s[0] + Vector2(0, s[1] * 2.2), c, 3.0, true)
 
 func spray(p: Vector2, dir: Vector2, n: int, speed := 420.0, spread := 0.7, kind := "") -> void:
-	var c := Swamp.ICHOR if kind != "" and Beast.SPEC[kind].head == "bug" else Color("c4101c")
+	var c: Color = {"bug": Swamp.ICHOR, "star": Color("8a3a1a")}.get(Beast.SPEC[kind].head if kind != "" else "", Color("c4101c"))
 	for i in n:
 		var v := dir.rotated(randf_range(-spread, spread)) * speed * randf_range(0.25, 1.15)
 		drops.append([p + Vector2(randf_range(-5, 5), randf_range(-5, 5)), v, randf_range(1.8, 6.0), c.darkened(randf() * 0.45), randf_range(0.9, 2.2), true])

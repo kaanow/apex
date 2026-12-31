@@ -21,6 +21,23 @@ const SPEC := {
 	"queen": {L = 164, H = 46, ch = 34, wa = 30, hs = 32, lw = 16, head = "bug", c = "cdb48c", d = "7d5f42", eye = "ff3c3c", tail = 90, tw = 22},
 	"pede": {L = 132, H = 12, ch = 14, wa = 14, hs = 12, lw = 4, head = "bug", c = "b5522a", d = "4a2416", eye = "ffd23c", tail = 0, tw = 5},
 	"gulper": {L = 78, H = 16, ch = 17, wa = 14, hs = 18, lw = 6, head = "fish", c = "66785c", d = "3b4a38", eye = "d8ff5a", tail = 40, tw = 18},
+	"raptor": {L = 56, H = 36, ch = 14, wa = 12, hs = 11, lw = 9, up = 1.0, head = "dino", c = "3f8a80", d = "1d454e", eye = "ffcf3c", tail = 60, tw = 11, quill = "e8573a"},
+	"rap": {L = 56, H = 36, ch = 14, wa = 12, hs = 11, lw = 9, up = 1.0, head = "dino", c = "b0793e", d = "5a361a", eye = "ff6a3c", tail = 60, tw = 11, quill = "3f7f9a"},
+	"carno": {L = 96, H = 56, ch = 26, wa = 23, hs = 21, lw = 17, up = 0.6, head = "dino", c = "9a4636", d = "56231c", eye = "ffe04c", tail = 92, tw = 21},
+	"rex": {L = 160, H = 88, ch = 44, wa = 40, hs = 40, lw = 28, up = 0.62, head = "dino", c = "66743f", d = "363f22", eye = "ffb02e", tail = 150, tw = 38},
+	"ptero": {L = 40, H = 28, ch = 9, wa = 7, hs = 9, lw = 4, head = "ptero", c = "c08a5a", d = "6d3f2a", eye = "ffe04c", tail = 0, tw = 4},
+	"mosa": {L = 90, H = 18, ch = 18, wa = 15, hs = 18, lw = 8, head = "swim", c = "35606e", d = "1c3844", eye = "ffd23c", tail = 36, tw = 22},
+	"seal": {L = 80, H = 18, ch = 17, wa = 15, hs = 15, lw = 8, head = "swim", c = "8b99a5", d = "4c5863", eye = "201a18", tail = 34, tw = 20},
+	"sabre": {L = 60, H = 31, ch = 17, wa = 12, hs = 13, lw = 11, head = "cat", c = "d0a266", d = "8a6238", eye = "9fe8ff", tail = 16, tw = 8},
+	"smilo": {L = 78, H = 40, ch = 22, wa = 16, hs = 17, lw = 14, head = "cat", c = "9c7a5c", d = "604632", eye = "ffcc44", tail = 16, tw = 9},
+	"dire": {L = 60, H = 36, ch = 17, wa = 11, hs = 13, lw = 9, head = "dog", c = "bcc4cf", d = "737d8c", eye = "ff8a3c", tail = 36, tw = 10},
+	"tera": {L = 34, H = 20, ch = 11, wa = 8, hs = 10, lw = 5, head = "bird", c = "3a3b45", d = "22232b", eye = "ffd23c", tail = 24, tw = 13},
+	"shortface": {L = 122, H = 86, ch = 42, wa = 34, hs = 29, lw = 23, head = "bear", c = "94897c", d = "5c5148", eye = "9fe8ff", tail = 8, tw = 10},
+	"apex": {L = 60, H = 31, ch = 16, wa = 11, hs = 13, lw = 10, head = "cat", c = "2f3a52", d = "171c2a", eye = "ffe27a", tail = 54, tw = 6},
+	"flyer": {L = 54, H = 30, ch = 14, wa = 12, hs = 12, lw = 5, head = "star", c = "c79a4a", d = "6b4a1e", eye = "fff2b8", tail = 30, tw = 5},
+	"handler": {L = 50, H = 56, ch = 18, wa = 14, hs = 12, lw = 7, head = "star", c = "c79a4a", d = "6b4a1e", eye = "fff2b8", tail = 30, tw = 5},
+	"selenite": {L = 84, H = 52, ch = 32, wa = 26, hs = 16, lw = 12, head = "star", c = "c79a4a", d = "6b4a1e", eye = "fff2b8", tail = 0, tw = 5},
+	"tripod": {L = 120, H = 150, ch = 40, wa = 32, hs = 30, lw = 14, head = "star", c = "c79a4a", d = "6b4a1e", eye = "fff2b8", tail = 60, tw = 5},
 	"eagle": {L = 34, H = 20, ch = 11, wa = 8, hs = 10, lw = 5, head = "bird", c = "6d5340", d = "46342a", eye = "ffd23c", tail = 24, tw = 13},
 }
 var kind := "tiger"
@@ -115,10 +132,11 @@ func body_pts(part: String) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(-L - w * 0.7, y), Vector2(-L * 0.75, y - w * 1.1), Vector2(0, y - w * 0.85), Vector2(L * 0.6, y - c - hump), Vector2(L + c * 0.5, y - c * 0.7), Vector2(L + c * 0.6, y + c * 0.2), Vector2(L * 0.6, y + c), Vector2(0, y + w * 0.7), Vector2(-L * 0.7, y + w)])
 
 func neck() -> Vector2:
+	if s.head == "dino": return Eras.throat(self)
 	return Vector2(s.L / 2.0 + s.ch * 0.55, -s.H - s.wa * 0.35 - s.ch * 0.5 + crouch * s.H * 0.5 + sin(ph * 2) * 2.0 * run)
 
 func _draw() -> void:
-	if kind == "eagle":
+	if s.head == "bird":
 		_bird()
 		return
 	if kind == "shark":
@@ -126,6 +144,9 @@ func _draw() -> void:
 		return
 	if kind in Swamp.KINDS:
 		Swamp.draw(self)
+		return
+	if kind in Eras.KINDS:
+		Eras.draw(self)
 		return
 	var c := col("c")
 	var d := col("d")
@@ -169,14 +190,18 @@ func _draw() -> void:
 		"talons": fc = Color("d8a531"); fat = 0.8
 		"frost": fc = Color("dfe6ea"); fat = 1.6
 		"pincers": fc = Color("a8642c")
+		"giantpaws": fc = Color(Eras.TINT.giantpaws); fat = 1.8
+		"sickle", "calipers": fc = Color(Eras.TINT[graft.claws])
 		"queenclaw": fc = Color("cdb48c"); fat = 1.5
 	match graft.get("legs", ""):
 		"wolflegs": rc = Color("6a7486")
 		"lionlegs": rc = Color("b98a4c")
 		"dragonlegs": rc = Color("9a8a62")
 		"pedelegs": rc = Color("6b321d")
+		"raplegs", "snowlegs", "stilts": rc = Color(Eras.TINT[graft.legs])
 	var flap := (sin(t * 16) * 0.8 + 0.1) if air and vy < 0 else 0.75 if air else -0.12 + sin(t * 2) * 0.05
 	if graft.get("back") == "wings": _wing(Vector2(8, hy - s.wa), flap * 0.9 + 0.1, Color("46342a"))
+	if graft.get("back") in ["terawings", "pwings"]: Eras.back_under(self, Vector2(5, hy - s.wa), c)
 	if graft.get("back") == "flywings": Swamp.wings(self, Vector2(4, hy - s.wa), 58, t * (44 if air else 5))
 	leg(Vector2(-L + 4, hy), foot_at(-L + 4, PI, false), -0.9, rc.darkened(0.22), true)
 	leg(Vector2(L - 4, hy), foot_at(L - 4, 0.6, true), 0.8, fc.darkened(0.22), true, fat)
@@ -199,6 +224,8 @@ func _draw() -> void:
 	leg(Vector2(L, hy), ff, 0.8, fc, true, fat)
 	if graft.get("claws") in ["pincers", "queenclaw"]: Swamp.pincer(self, Vector2(L, hy) + (ff - Vector2(L, hy)).limit_length(s.H * 1.24) + Vector2(3, -4), 7.0 if fat < 1.2 else 10.0, 0.5 if swipe > 0 else 0.15, (ff - Vector2(L, hy)).angle() if swipe > 0 else 0.1, fc)
 	if graft.get("back") == "wings": _wing(Vector2(3, hy - s.wa), flap, Color("6d5340"))
+	if graft.get("back") in ["terawings", "pwings", "blubber", "shield"]: Eras.back_over(self, Vector2(2, hy - s.wa), s.L, s.wa)
+	if graft.get("claws") in ["calipers", "sickle"]: Eras.hand_over(self, Vector2(L, hy) + (ff - Vector2(L, hy)).limit_length(s.H * 1.24) + Vector2(4, -4), (ff - Vector2(L, hy)).angle(), s.lw * 0.9)
 	if not graft.is_empty():
 		if graft.has("claws"): _seam(Vector2(L + 1, hy - 3), s.lw * 0.95, 0.2)
 		if graft.has("legs"): _seam(Vector2(-L, hy - 2), s.lw * 0.9, -0.2)
@@ -258,10 +285,13 @@ func _tail(p: Vector2, c: Color) -> void:
 	if graft.get("tail") == "sting":
 		Swamp.stinger(self, p, 34, 10, sting, Color("a8642c").lerp(Color.WHITE, flash * 0.85))
 		return
-	var croc: bool = s.head in ["croc", "amph"] or graft.get("tail") in ["tail", "eeltail"]
+	if graft.get("tail") == "ribbon":
+		for i in 3: Eras.ribbon(self, p, 58, PI - 0.35 + i * 0.35, Color("8a705a"))
+		return
+	var croc: bool = s.head in ["croc", "amph"] or graft.get("tail") in ["tail", "eeltail", "mosatail"]
 	var tl: float = 66.0 if graft.has("tail") else float(s.tail)
-	var tw: float = {"tail": 17.0, "leotail": 9.0, "eeltail": 24.0}.get(graft.get("tail", ""), float(s.tw))
-	if graft.has("tail"): c = Color({"tail": "64805a", "eeltail": "66785c"}.get(graft.tail, "c9cfd8")).lerp(Color.WHITE, flash * 0.85)
+	var tw: float = {"tail": 17.0, "leotail": 9.0, "eeltail": 24.0, "mosatail": 26.0}.get(graft.get("tail", ""), float(s.tw))
+	if graft.has("tail"): c = Color({"tail": "64805a", "eeltail": "66785c", "mosatail": "35606e"}.get(graft.tail, "c9cfd8")).lerp(Color.WHITE, flash * 0.85)
 	var n := 9
 	var up := PackedVector2Array()
 	var dn := PackedVector2Array()
@@ -285,12 +315,12 @@ func _marks(part: String) -> void:
 	var b := body_pts("")
 	var L: float = s.L / 2.0
 	var y0 := b[2].y
-	if kind == "tiger":
+	if kind in ["tiger", "apex"]:
 		for i in 7:
 			var x := lerpf(-L * 0.95, L * 0.95, i / 6.0)
 			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
 			var top: float = y0 - 1 - (4.0 if x > L * 0.3 else 0.0)
-			draw_colored_polygon(PackedVector2Array([Vector2(x - 3, top), Vector2(x + 3, top), Vector2(x + 2 + sin(i) * 3, top + s.wa * 1.15)]), Color("26242c"))
+			draw_colored_polygon(PackedVector2Array([Vector2(x - 3, top), Vector2(x + 3, top), Vector2(x + 2 + sin(i) * 3, top + s.wa * 1.15)]), Color("26242c") if kind == "tiger" else Color("8fd8ff").lerp(Color.WHITE, 0.3 + 0.3 * sin(t * 2 + i)))
 	elif s.head == "croc" and kind != "komodo":
 		for i in 9:
 			var x := lerpf(-L, L * 0.9, i / 8.0)
@@ -327,6 +357,16 @@ func _head(m: Transform2D) -> void:
 		var mane := PackedVector2Array()
 		for i in 16: mane.append(Vector2.from_angle(i * TAU / 16) * r * (1.9 if i % 2 else 1.5) + Vector2(-r * 0.4, r * 0.25))
 		shape(mane, Color("4a2b14").lerp(Color.WHITE, flash * 0.8), false)
+	if Eras.new_head(self, r, base * m) or s.head == "dino":
+		if graft.get("head") != "rexjaws":
+			if graft.get("head") == "maw": Swamp.maw(self, Vector2.ZERO, r / 13.0, Color("66785c").lerp(Color.WHITE, flash * 0.85), Color("3b4a38"))
+			else: Eras.dino_head(self, base * m)
+			Eras.on_head(self, r)
+		draw_set_transform_matrix(base)
+		return
+	if kind == "apex":   # every body you have worn left something
+		for i in 3: draw_line(Vector2(-r * 0.6, r * 0.1), Vector2(-r * 0.6, r * 0.1) + Vector2.from_angle(PI + 0.5 - i * 0.4 + sin(t * 2 + i) * 0.1) * r * 1.2, Color("d8584a"), 4.0, true)
+		for i in 4: draw_line(Vector2(-r * 0.2, -r * 0.6), Vector2(-r * 0.2, -r * 0.6) + Vector2.from_angle(PI + 0.5 + i * 0.25) * r * 1.4, Color("e8573a") if i % 2 else Color("3f8a80"), 3.5, true)
 	var long: float = {"cat": 1.25, "dog": 1.9, "croc": 3.1, "bear": 1.6, "amph": 1.4}[s.head]
 	long = s.get("long", long)
 	var th: float = {"cat": 0.62, "dog": 0.42, "croc": 0.36, "bear": 0.55, "amph": 0.62}[s.head]
@@ -334,6 +374,7 @@ func _head(m: Transform2D) -> void:
 	var rows: bool = s.head == "croc"
 	var tooth := 1.0
 	if graft.get("head") == "jaws": d = Color("64805a"); long = 2.1; rows = true
+	elif graft.get("head") == "packjaws": d = Color("737d8c"); tooth = 1.5
 	elif graft.get("head") == "fangs": d = Color("6a7486"); tooth = 1.7
 	elif graft.get("head") == "maw":
 		Swamp.maw(self, Vector2.ZERO, r / 15.0, Color("66785c").lerp(Color.WHITE, flash * 0.85), Color("3b4a38"))
@@ -341,6 +382,7 @@ func _head(m: Transform2D) -> void:
 		return
 	if s.head == "amph":
 		Swamp.shovel(self, r, c, d, base * m)
+		Eras.on_head(self, r)
 		draw_set_transform_matrix(base)
 		return
 	# lower jaw
@@ -374,6 +416,8 @@ func _head(m: Transform2D) -> void:
 		return
 	draw_circle(eye, r * 0.36, Color(Color(s.eye), 0.25))
 	draw_circle(eye, r * 0.17, Color(s.eye))
+	if kind in ["sabre", "smilo", "apex"]: Eras.sabres(self, r * (0.8 if kind == "apex" else 1.0), long)
+	Eras.on_head(self, r)
 	draw_line(eye + Vector2(-r * 0.3, -r * 0.3), eye + Vector2(r * 0.3, -r * 0.12), INK, 2.5, true)
 	if gore > 0.1:
 		draw_circle(Vector2(r * long * 0.85, r * 0.2), r * 0.38 * minf(1, gore + 0.3), BLOOD)
@@ -404,7 +448,7 @@ func _bird() -> void:
 	if only == "": _wing(Vector2(-2, y - 4), f, c)
 
 func _bird_head(p: Vector2) -> void:
-	draw_circle(p, 12, INK); draw_circle(p, 10, Color("ece6da").lerp(Color.WHITE, flash))
+	draw_circle(p, 12, INK); draw_circle(p, 10, (Color("ece6da") if kind == "eagle" else Color("d8584a")).lerp(Color.WHITE, flash))
 	shape(PackedVector2Array([p + Vector2(7, -5), p + Vector2(20, -2), p + Vector2(20, 8), p + Vector2(8, 4)]), Color("e0a52b"), false)
 	draw_circle(p + Vector2(3, -2), 2.5, INK)
 	draw_line(p + Vector2(-2, -6), p + Vector2(8, -4), INK, 2.5, true)
