@@ -16,6 +16,7 @@ var actors: Node2D
 var enemies: Array = []
 var loot: Array = []       # dropped body parts: {id, n (its picture), vel, life}
 var luck := 0.0
+var due: Array = []        # spawn numbers that return as soon as there is room
 var shots: Array = []      # rocks and shockwaves: [pos, vel, kind, life]
 var mode := "title"        # title, pass (between eras), play, pause, body, heir (choosing what to keep), kill, help, dead, won
 var pass_t := 0.0
@@ -318,6 +319,7 @@ class Help extends Node2D:
 			["Body parts", "Tap Body to change what you wear", "I or Tab to change what you wear", "View to change what you wear"] if pl.owned.size() > 0 else ["Body parts", "Torn from your kills. Wear them for new abilities"],
 			["Pause", "The button at the top right", "Esc or P", "Menu"]]
 		if pl.has("talons"): all[5][1] += ". Eagle Talons hit for 3"
+		if pl.has("pedelegs"): all[2] = ["Climb", "Walk into a wall. Let go to hang still, up or down to crawl, jump to leap off"]
 		if pl.has("wings"): all[1] = ["Jump", all[1][n + 1] + ". Again in the air for a wingbeat"]
 		if game.desktop: all.append(["Fullscreen", "Ctrl+Cmd+F, or the menu" if OS.has_feature("macos") else "F11, or the menu"])
 		return all.map(func(r): return [r[0], r[1] if r.size() == 2 else r[n + 1]])
@@ -409,12 +411,13 @@ class Body extends Node2D:
 			var wide := r.size.x > 250
 			var sp: Dictionary = Beast.SPEC[b.kind]
 			var span: float = {"head": sp.hs * 3.4, "leg": sp.H * 1.0 + sp.lw, "tail": sp.tail * 1.1, "wing": 60.0, "front": sp.L * 0.8}[b.only]
-			if b.kind == "queen": span *= 1.7
+			if b.kind in ["scorp", "queen"] and b.only == "leg": span = sp.ch * 3.4
 			elif b.kind == "pede": span = 27.0 if b.only == "leg" else 56.0
 			b.scale = Vector2.ONE * (54.0 if wide else 27.0) / span
 			b.position = r.position + (Vector2(48, r.size.y * 0.5) if wide else Vector2(r.size.x - 34, r.size.y - 24))
+			if b.kind in ["scorp", "queen"] and b.only == "leg": b.position.x -= 14 if wide else 10
 			if b.kind == "pede": b.position.y += 12 * b.scale.y
-			if b.only in ["tail", "wing"]: b.position.x += 18
+			if b.only in ["tail", "wing"]: b.position.x += 18 if b.kind != "scorp" else 2
 		queue_redraw()
 	func _draw() -> void:
 		var v: Vector2 = game.view
@@ -528,7 +531,7 @@ func travel(area: int, back := false) -> void:
 	level.load_area(area)
 	player.art.setup(Level.ERAS[Level.era_of(area)].body)
 	player.slam = false; player.slow = 0
-	hanging = level.icicles.duplicate()
+	hanging = level.icicles.duplicate(); due.clear()
 	boss = null; focus = null; zoom_to = base_zoom()
 	populate()
 	player.position = level.back_in if back else level.dens[mini(den, level.dens.size() - 1)]
@@ -542,20 +545,37 @@ func travel(area: int, back := false) -> void:
 	card = Level.NAMES[area]; card_t = 3.2
 	Engine.time_scale = 1
 
+const ROOM := 330.0   # nothing comes back closer to you than this
+
 # Brings back everything that is not already here, except guardians and giants you have beaten.
-func populate() -> void:
+func populate(arriving := true) -> void:
 	var here := enemies.map(func(e): return e.tag)
+	due.clear()
 	for k in level.spawns.size():
-		var s: Array = level.spawns[k]
 		var tag := "%d:%d" % [level.idx, k]
-		var p := Level.at(s[1], s[2])
-		if tag in felled or tag in here or (not here.is_empty() and p.distance_to(player.position) < 700): continue
-		var e := Enemy.new().setup(s[0], p, self, s.size() > 3)
-		e.tag = tag
-		if e.swims(): e.pool = level.pool_at(s[1], s[2] - 1)
-		actors.add_child(e); actors.move_child(e, 0)
-		enemies.append(e)
-		if e.boss: boss = e
+		if tag in felled or tag in here: continue
+		if arriving: bring(k)
+		else: due.append(k)
+	if not arriving: returning()
+
+func bring(k: int) -> Enemy:
+	var s: Array = level.spawns[k]
+	var e := Enemy.new().setup(s[0], Level.at(s[1], s[2]), self, s.size() > 3)
+	e.tag = "%d:%d" % [level.idx, k]
+	if e.swims(): e.pool = level.pool_at(s[1], s[2] - 1)
+	actors.add_child(e); actors.move_child(e, 0)
+	enemies.append(e)
+	if e.boss: boss = e
+	return e
+
+# After a rest: the ones too close to you wait until you have moved off.
+func returning() -> void:
+	for k in due.duplicate():
+		var p := Level.at(level.spawns[k][1], level.spawns[k][2])
+		if p.distance_to(player.position) < ROOM: continue
+		due.erase(k)
+		bring(k).cd = 1.6   # time to see it coming
+		fx.dust(p - Vector2(0, 12), 26, level.pal[2], 240)
 
 # --- saving ---------------------------------------------------------------
 
@@ -751,6 +771,7 @@ func step(dt: float) -> void:
 		_loot(dt)
 		_contact()
 		_places()
+		if due.size() > 0 and mode == "play": returning()
 	fx.step(dt)
 	var look: Vector2 = focus if focus != null else player.position + Vector2(player.face * 70, -50)
 	cam = cam.lerp(look, minf(1, dt * (9.0 if focus != null else 5.5)))
@@ -775,7 +796,7 @@ func _places() -> void:
 			if rested != i:
 				rested = i; den = i; cp_area = level.idx
 				player.hp = player.max_hp; player.art.gore = 0
-				populate(); save_game()
+				populate(false); save_game()
 				hint = "Rested and saved. The hunted return"; hint_t = 2.4
 				sfx.play("heal")
 		elif rested == i and player.position.distance_to(level.dens[i]) > 250: rested = -1

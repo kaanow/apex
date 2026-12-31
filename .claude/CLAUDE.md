@@ -32,7 +32,7 @@ No pull requests: the owner asked for changes to be pushed straight to `main` (2
 - Areas: Bone Cavern (learn the pounce, needed for the spike pit), Drowned Mire (swimming, sharks), White Ridge (ice, icicles, polar bear guardian), Carrion Throne (Old Ruin, final boss). You can walk back.
 - Animals take `Enemy.TURN` seconds to face a player who gets behind them, and cannot attack until they have.
 - One part per slot (head, claws, legs, back, tail). Each kill rolls a chance to drop a part you do not own; each miss adds 15%.
-- Dens heal, save and bring the hunted back. Guardians and elites (`"elite"` in spawns) stay dead, by tag `area:spawn index`, so do not reorder spawns or hearts without bumping the save version.
+- Dens heal, save and bring the hunted back, all of them; any within `ROOM` of the player wait in `due` until there is space. Guardians and elites (`"elite"` in spawns) stay dead, by tag `area:spawn index`, so do not reorder spawns or hearts without bumping the save version.
 - Saves are JSON at `user://apex.json`, plus a copy in the browser's localStorage through `window.apexStore`, defined in the export preset's head_include. Saved at dens, new areas, pickups, guardians and quitting. A new hunt erases parts.
 
 ## Checks

@@ -23,7 +23,7 @@ const ALL := {
 	"eyes": {name = "Dragonfly Eyes", from = "fly", slot = "head", does = "Attacks near you slow down, every 5 seconds", icon = "head", era = "swamp"},
 	"pincers": {name = "Scorpion Pincers", from = "scorp", slot = "claws", does = "Small prey you hit is held still", icon = "leg", era = "swamp"},
 	"queenclaw": {name = "Queen's Claws", from = "queen", slot = "claws", does = "Hit for 2, and straight through armour", icon = "leg", era = "swamp"},
-	"pedelegs": {name = "Hundred Legs", from = "pede", slot = "legs", does = "Push into a wall to crawl up it", icon = "leg", era = "swamp"},
+	"pedelegs": {name = "Hundred Legs", from = "pede", slot = "legs", does = "Walk into a wall to climb it. Let go to hang still", icon = "leg", era = "swamp"},
 	"flywings": {name = "Dragonfly Wings", from = "fly", slot = "back", does = "Hold jump in the air to hover", icon = "wing", era = "swamp"},
 	"plates": {name = "Pede Plates", from = "pede", slot = "back", does = "Slam hits for 3, much wider", icon = "front", era = "swamp"},
 	"sting": {name = "Scorpion Sting", from = "scorp", slot = "tail", does = "Also stabs ahead, past your claws", icon = "tail", era = "swamp"},

@@ -474,8 +474,26 @@ func swamp() -> void:
 	ok("maw feeds", pl.hp == 3, pl.hp)
 	fresh(["flywings"]); pl.position.y -= 200; pl.floor_ = false; drive(40, func(_k): cur.jump = true); ok("hover", pl.vel.y == 0, pl.vel.y)
 	drive(60, func(_k): cur.jump = true); ok("hover ends", pl.floor_)
-	fresh(["pedelegs"]); pl.position = Vector2(51 * 48 + 18, 17.8 * 48); pl.floor_ = false
-	var y0 := pl.position.y; drive(50, func(_k): cur.x = -1.0); ok("crawls up walls", pl.position.y < y0 - 60, y0 - pl.position.y)
+	fresh(["pedelegs"])
+	game.travel(3); for q in game.enemies: q.queue_free()
+	game.enemies.clear(); pl.position = Level.at(53, 28); pl.vel = Vector2.ZERO; pl.floor_ = true
+	drive(110, func(_k): cur.x = 1.0); var y0 := pl.position.y; ok("walks into a wall and climbs", y0 < 26.5 * 48, y0 / 48)
+	drive(60, func(_k): pass); ok("hangs still", pl.position.y == y0 and pl.cling == 1)
+	drive(10, func(_k): cur.y = 1.0); ok("crawls down", pl.position.y > y0 + 15)
+	drive(12, func(k): cur.jump = true; cur.jump_p = k == 0); ok("jumps off", pl.cling == 0 and pl.vel.x < 0 and pl.vel.y < 0, pl.vel)
+	game.travel(4); var near: int = game.enemies.size(); game.travel(5); ok("walking into an area finds everything there", near == 9 and game.enemies.size() == 10 and game.due.is_empty())
+	# resting brings everything back, near ones once there is room
+	for area in Level.NAMES.size():
+		for n in 2:
+			game.felled = []; game.den = 0; game.travel(area); game.mode = "play"; game.bot = func(): return cur
+			var all: int = game.level.spawns.size()
+			for q in game.enemies: q.queue_free()
+			game.enemies.clear(); game.rested = -1
+			if n == 1: game.enemies.append(game.bring(0)); game.enemies.pop_back()   # one survivor
+			pl.position = game.level.dens[-1]; pl.floor_ = true; game._places()
+			var back: int = game.enemies.size(); var wait: int = game.due.size()
+			pl.position = Vector2(-3000, 0); game.returning()
+			ok("area %d all return" % [area + 1], back + wait == all and game.enemies.size() == all and game.due.is_empty(), "%d at once, %d after" % [back, wait])
 	e = fresh(["eyes"], "wolf", 120.0); e.st = "wind"; e.tm = 0.1; drive(2, func(_k): pass); ok("eyes slow danger", pl.slow > 0)
 	# rotten wood
 	game.restart(4); for q in game.enemies: q.queue_free()
@@ -513,13 +531,13 @@ func eras() -> void:   # pictures: swamp parts on both bodies, the heirloom choi
 		fresh(sets[n % 3]); game.player.art.setup("amph" if n < 3 else "tiger"); game.zoom = 2.6; game.zoom_to = 2.6; cur = idle()
 		await game.wait(0.3); cur.atk_p = n % 3 == 0; await game.wait(0.05); cur.atk_p = false; await snap("e%d" % n)
 	game.restart(6); game.pad.dev = "touch"
-	for k in ["maw", "eyes", "queenclaw", "pedelegs", "flywings", "sting"]: game.gain(k, true)
+	for k in ["maw", "eyes", "pincers", "queenclaw", "pedelegs", "flywings", "sting"]: game.gain(k, true)
 	game.mode = "heir"; game.body.pick = "flywings"; await game.wait(0.1); await snap("heir")
 	game.player.max_hp = 8; game.player.can_slam = true; game.ascend("flywings"); await game.wait(1.6); await snap("pass")
 	for k in ["wings", "hide", "fin"]: game.gain(k, true)
 	game.mode = "body"; await game.wait(0.1); await snap("heir_body")
 	get_tree().root.size = Vector2i(560, 1100); await game.wait(0.3); await snap("heir_body_tall")
-	game.restart(6); game.player.owned = []; for k in ["maw", "eyes", "queenclaw", "pedelegs", "flywings", "sting"]: game.gain(k, true)
+	game.restart(6); game.player.owned = []; for k in ["maw", "eyes", "pincers", "queenclaw", "pedelegs", "flywings", "sting"]: game.gain(k, true)
 	game.mode = "heir"; await game.wait(0.1); await snap("heir_tall")
 	game.player.max_hp = 12; game.player.can_slam = true; game.mode = "play"; game.card_t = 0; await game.wait(0.1); await snap("play_tall")
 	get_tree().root.size = Vector2i(1280, 720); await game.wait(0.3)

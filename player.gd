@@ -19,6 +19,7 @@ var can_dash := false
 var can_slam := false
 var slam := false          # falling, claws first
 var hover := 0.0
+var cling := 0            # the side of the wall Hundred Legs are holding, or 0
 var eyes_cd := 0.0
 var slow := 0.0           # everything else moves slowly while this runs
 var meals := 0
@@ -88,6 +89,7 @@ func step(dt: float, i: Dictionary) -> void:
 		if wall != 0 and not floor_: face = -wall
 		struck.clear()
 		game.sfx.play("dash"); game.fx.dust(position - Vector2(0, 16), 9)
+	_crawl(i, healing)
 	if slam:
 		vel = Vector2(move_toward(vel.x, i.x * 90, 900 * dt), minf(vel.y + 6500 * dt, 1300))
 		if randf() < 0.6: game.fx.dust(position - Vector2(randf_range(-14, 14), 40), 1, Color("ffe2a6"), 60)
@@ -113,7 +115,9 @@ func step(dt: float, i: Dictionary) -> void:
 		var hold: bool = wall != 0 and not floor_ and i.x == wall
 		var slip := 0.0 if has("dragonlegs") else 130.0
 		if hold and vel.y > slip: vel.y = slip; dash_ok = true; air_jump = true
-		if hold and has("pedelegs"): vel.y = move_toward(vel.y, -170, 3200 * dt); air_jump = true
+		if cling != 0:
+			vel.y = 170.0 * (-1.0 if i.x == cling else i.y); air_jump = true; dash_ok = true
+			if i.x == 0: vel.x = 0
 		if floor_ or wet or wall != 0: hover = 1.1
 		elif has("flywings") and i.jump and hover > 0 and vel.y > 0: vel.y = 0; hover -= dt
 		if has("wings") and i.jump and not floor_ and vel.y > 150: vel.y = 150
@@ -124,6 +128,7 @@ func step(dt: float, i: Dictionary) -> void:
 				vel.y = JUMP * (1.13 if has("lionlegs") else 1.0); buf = 0; coyote = 0; game.sfx.play("jump"); game.fx.dust(position, 5)
 			elif wall_side() != 0:
 				var w := wall_side()
+				cling = 0
 				vel = Vector2(-w * 350, JUMP * 0.95); face = -w; lock = 0.13; buf = 0; dash_ok = true
 				game.sfx.play("jump"); game.fx.dust(position + Vector2(w * hw, -18), 6)
 			elif has("wings") and air_jump:
@@ -138,6 +143,13 @@ func step(dt: float, i: Dictionary) -> void:
 	drop = drop and not floor_ and vel.y < 200
 	if floor_ and was > 600: game.fx.dust(position, 7)
 	pose(dt, i, healing)
+
+# Hundred Legs: walking into a wall climbs it, letting go of the stick hangs still, and pushing away drops off.
+func _crawl(i: Dictionary, healing: bool) -> void:
+	if not has("pedelegs") or healing or wet or slam or dash_t > 0 or lock > 0: cling = 0; return
+	var on := func(s: int) -> bool: return game.level.solid(position + Vector2(s * (hw + 5), -8))
+	if i.x != 0: cling = int(i.x) if on.call(int(i.x)) else 0
+	elif cling != 0 and (not on.call(cling) or (floor_ and i.y >= 0)): cling = 0
 
 func wall_side() -> int:
 	for s in [1, -1]:
@@ -178,7 +190,7 @@ func attack(y: float) -> void:
 
 func pose(dt: float, i: Dictionary, healing: bool) -> void:
 	art.scale = Vector2(face, 1)
-	art.air = not floor_ and not wet
+	art.air = not floor_ and not wet and cling == 0
 	art.vy = vel.y
 	art.run = move_toward(art.run, clampf(absf(vel.x) / RUN, 0, 1), dt * 8)
 	art.ph += absf(vel.x) * dt * 0.052
@@ -190,4 +202,6 @@ func pose(dt: float, i: Dictionary, healing: bool) -> void:
 	art.rotation = lerp_angle(art.rotation, face * clampf(vel.y / 1800.0, -0.4, 0.4) if not floor_ and dash_t <= 0 else 0.0, minf(1, dt * 12))
 	if slam: art.rotation = face * 1.15; art.swipe = 0.6; art.jaw = 1.0
 	visible = inv <= 0 or fmod(inv, 0.14) < 0.09
-	if wall != 0 and not floor_ and i.x == wall: art.rotation = -face * 1.05
+	if cling != 0:
+		art.run = move_toward(art.run, minf(1, absf(vel.y) / 170), dt * 10); art.ph += absf(vel.y) * dt * 0.09
+	if (wall != 0 and not floor_ and i.x == wall) or (cling != 0 and not floor_): art.rotation = -face * 1.05
