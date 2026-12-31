@@ -5,7 +5,7 @@ const {chromium}=require('playwright');const [,,url,out,w,h]=process.argv;
  p.on('console',m=>{const t=m.text();if(/APEX ready/.test(t))ok();if(m.type()=='error'||/ERROR/.test(t)){bad++;console.log(t)}});p.on('pageerror',e=>{bad++;console.log('PAGEERROR',e.message)});
  await p.goto(url);await Promise.race([r,new Promise((_,j)=>setTimeout(()=>j(Error('no start')),35000))]);
  await p.waitForTimeout(800);await p.screenshot({path:out+'_title.png'});
- const k0=+w>+h?h/720:w/720,start=()=>p.touchscreen.tap(w/2,h*(+h>+w?.52:.55)+36*k0);await start();await p.waitForTimeout(500);
+ const k0=+w>+h?h/720:w/720,start=()=>p.touchscreen.tap(w/2,h*(+h>+w?.52:.46)+36*k0);await start();await p.waitForTimeout(1500);await p.screenshot({path:out+'_era.png'});await start();await p.waitForTimeout(400);
  const s=await c.newCDPSession(p);const t=(type,pts)=>s.send('Input.dispatchTouchEvent',{type,touchPoints:pts});
  const L={x:w*.2,y:h*.8,id:1},R={...L,x:L.x+45};
  // same button positions as pad.gd

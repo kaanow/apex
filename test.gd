@@ -1,5 +1,5 @@
 extends Node
-# Not shipped. See tools/check.sh: reach1-4 explores an area, boss3 and boss4 fight its guardian, parts, saving, shots1-4 and looks.
+# Not shipped. See tools/check.sh. Numbers are area numbers plus 1: 1-4 modern, 5-7 the Coal Swamp.
 var game
 var args: Array
 const S := 1.0 / 60.0
@@ -13,8 +13,12 @@ func _ready() -> void:
 	elif what == "saving": saving()
 	elif what == "input": input()
 	elif what == "turns": turns()
+	elif what == "swamp": swamp()
 	elif what == "icon": await icon()
 	elif "--parts" in args: parts()
+	elif "--eras" in args:
+		game.set_physics_process(true)
+		await eras()
 	elif "--looks" in args:
 		game.set_physics_process(true)
 		await looks()
@@ -31,12 +35,15 @@ func idle() -> Dictionary:
 func reach(area: int) -> void:
 	var lv: Level = game.level
 	var good := true
-	for dash in ([false, true] if area == 0 else [true]):
+	for dash in ([false, true] if lv.gift == "slam" or area in [0, 4] else [true]):   # with and without the move learned here
 		game.travel(area)
 		for e in game.enemies: e.queue_free()
 		game.enemies.clear()
 		var pl: Player = game.player
-		pl.can_dash = dash
+		var swamp := area > 3
+		pl.can_dash = dash and not swamp
+		if swamp and dash:   # as if every rotten floor had been slammed
+			for y in lv.H: for x in lv.W: lv.smash(x, y)
 		var seen := {}
 		var todo: Array = [lv.dens[0]]
 		seen[key(todo[0])] = true
@@ -45,7 +52,7 @@ func reach(area: int) -> void:
 			for dir in [-1.0, 1.0]:
 				# [frames jump is held, frame of the pounce, special]
 				for plan in [[0, -1, ""], [1, -1, ""], [8, -1, ""], [30, -1, ""], [30, 14, ""], [30, 24, ""], [30, 34, ""], [99, -1, "wall"], [0, -1, "dive"], [0, -1, "stroke"], [0, -1, "up"]]:
-					if plan[1] >= 0 and not dash: continue
+					if plan[1] >= 0 and not pl.can_dash: continue
 					var special: String = plan[2]
 					pl.position = from; pl.vel = Vector2.ZERO
 					if special in ["dive", "stroke", "up"] and not lv.wet(from - Vector2(0, 20)): continue
@@ -69,24 +76,24 @@ func reach(area: int) -> void:
 		var want := {"exit": Vector2(lv.exit_.get_center().x, lv.exit_.end.y) if lv.exit_.has_area() else lv.arena.get_center() + Vector2(0, lv.arena.size.y / 2)}
 		for k in lv.dens.size(): want["den%d" % k] = lv.dens[k]
 		for k in lv.hearts.size(): want["heart%d" % k] = lv.hearts[k]
-		for k in lv.spawns.size(): if lv.spawns[k][0] != "eagle": want["%s%d" % [lv.spawns[k][0], k]] = Level.at(lv.spawns[k][1], lv.spawns[k][2])
+		for k in lv.spawns.size(): if lv.spawns[k][0] not in ["eagle", "fly"]: want["%s%d" % [lv.spawns[k][0], k]] = Level.at(lv.spawns[k][1], lv.spawns[k][2])
 		if lv.shrine != null: want["shrine"] = lv.shrine
 		for n in want:
 			var hit := false
 			for k in seen: if Vector2(k.x * 24, k.y * 48).distance_to(want[n]) < 90: hit = true; break
 			if not hit: miss.append(n)
-		print("REACH area %d pounce=%s spots=%d cannot reach: %s" % [area + 1, dash, seen.size(), miss])
+		print("REACH area %d move=%s spots=%d cannot reach: %s" % [area + 1, dash, seen.size(), miss])
 		for n in seen:   # the floor under every enemy and den must be solid ground
 			pass
 	for k in lv.dens: if not lv.solid(k + Vector2(0, 5)): print("REACH FAIL den in the air ", k)
-	for e in lv.spawns: if e[0] not in ["eagle", "shark"] and (not lv.solid(Level.at(e[1], e[2]) + Vector2(0, 5)) or lv.solid(Level.at(e[1], e[2]) - Vector2(0, 5))): print("REACH FAIL badly placed ", e)
-	for e in lv.spawns: if e[0] == "shark" and not lv.wet(Level.at(e[1], e[2]) - Vector2(0, 5)): print("REACH FAIL dry shark ", e)
+	for e in lv.spawns: if e[0] not in ["eagle", "shark", "fly", "gulper"] and (not lv.solid(Level.at(e[1], e[2]) + Vector2(0, 5)) or lv.solid(Level.at(e[1], e[2]) - Vector2(0, 5))): print("REACH FAIL badly placed ", e)
+	for e in lv.spawns: if e[0] in ["shark", "gulper"] and not lv.wet(Level.at(e[1], e[2]) - Vector2(0, 5)): print("REACH FAIL dry shark ", e)
 
 # Saves, wipes, loads and compares. Uses its own file.
 func saving() -> void:
 	var pl: Player = game.player
 	game.save_path = "user://test.json"
-	game.restart()
+	game.restart(0)
 	pl.owned = []; pl.worn = {}
 	game.gain("wings", true); game.gain("fangs", true); game.gain("jaws", true)
 	pl.can_dash = true; game.travel(2); game.felled.append("2:8")
@@ -95,12 +102,14 @@ func saving() -> void:
 	game.kills = 7
 	game.save_game()
 	var d: Dictionary = game.read_save()
-	pl.owned = []; pl.worn = {}; game.restart()
+	pl.owned = []; pl.worn = {}; game.restart(0)
 	ok("new hunt starts over", game.level.idx == 0 and pl.max_hp == 5 and not pl.can_dash)
+	d.erase("slam"); d.erase("heirs")   # as written before the swamp existed
 	game.load_save(d)
 	ok("area and den", game.level.idx == 2 and pl.position.distance_to(game.level.dens[1]) < 5)
 	ok("parts", pl.owned == ["wings", "fangs", "jaws"] and pl.has("wings") and pl.has("fangs") and not pl.has("jaws"), pl.worn)
 	ok("progress", pl.can_dash and pl.max_hp == 6 and game.kills == 7 and "2:0" in game.got_hearts)
+	ok("old saves still load", not d.has("other") and pl.heirs == [])
 	ok("beaten guardian stays dead", game.boss == null and game.enemies.size() == 8, game.enemies.size())
 	pl.position = game.level.hearts[0]; game._places(); ok("heart only once", pl.max_hp == 6)
 	var f := FileAccess.open(game.save_path, FileAccess.WRITE); f.store_string("{broken"); f.close()
@@ -108,12 +117,16 @@ func saving() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	game.save_path = ""
 	# areas join up both ways
-	game.restart(); pl.position = game.level.exit_.get_center(); game._places(); ok("walk on to area 2", game.level.idx == 1)
+	game.restart(0); pl.position = game.level.exit_.get_center(); game._places(); ok("walk on to area 2", game.level.idx == 1)
 	pl.position.x = 20; game._places(); ok("walk back to area 1", game.level.idx == 0 and pl.position.distance_to(game.level.back_in) < 5)
 	# menus
 	game.mode = "pause"; game.choose("resume"); ok("resume", game.mode == "play")
 	game.choose("quit"); ok("quit to title", game.mode == "title" and game.menu()[0][0] == "continue")
-	game.choose("new"); ok("asks before erasing", game.mode == "title"); game.choose("new"); ok("then starts", game.mode == "play")
+	pl.can_dash = true; game.save_game(); game.saved.erase("other"); game.mode = "title"
+	game.choose("new"); ok("new hunt starts in the swamp", game.mode == "pass" and game.level.idx == 4 and pl.art.kind == "amph" and not pl.can_dash)
+	ok("old hunt set aside", game.menu_ids("title")[1] == "other" and int(game.saved.other.area) == 1)
+	game.mode = "title"; game.choose("other"); ok("swap hunts", game.level.idx == 1 and pl.can_dash and pl.art.kind == "tiger" and int(game.saved.other.area) == 4)
+	game.mode = "title"; game.choose("new"); ok("asks before erasing", game.mode == "title"); game.choose("new"); ok("then starts, other kept", game.mode == "pass" and int(game.saved.other.area) == 4)
 
 var cur := {}
 func drive(n: int, inp: Callable) -> void:
@@ -125,10 +138,10 @@ func ok(n: String, good: bool, info = "") -> void:
 
 # A quiet copy of the world with one wolf-shaped target that never fights back.
 func fresh(ids: Array, kind := "", gap := 70.0, hp := 20) -> Enemy:
-	game.restart()
+	game.restart(0)
 	for e in game.enemies: e.queue_free()
 	game.enemies.clear()
-	game.boss = null
+	game.boss = null; pl_clean()
 	game.bot = func(): return cur
 	var pl: Player = game.player
 	pl.owned = []; pl.worn = {}; pl.art.graft = pl.worn
@@ -142,6 +155,9 @@ func fresh(ids: Array, kind := "", gap := 70.0, hp := 20) -> Enemy:
 	e.st = "stuffed"      # no such state, so it just stands there
 	game.actors.add_child(e); game.enemies.append(e)
 	return e
+
+func pl_clean() -> void:
+	game.player.slam = false; game.player.slow = 0; game.player.eyes_cd = 0; game.player.meals = 0; game.player.hover = 0
 
 func claws(n: int) -> void:
 	drive(n * 28, func(k): cur.atk_p = k % 28 == 0; game.player.inv = 1.0)
@@ -269,7 +285,7 @@ func input() -> void:
 # Jumps to the far side of each animal: it must hold its back turned for a moment, then face the player.
 func turns() -> void:
 	for kind in Enemy.TURN:
-		if kind == "shark": continue
+		if kind in ["shark", "gulper"]: continue
 		var e := fresh([], kind, 100.0, 60)
 		var pl: Player = game.player
 		e.awake = true; e.st = "idle"; e.cd = 0; e.face = -1.0
@@ -343,6 +359,8 @@ func brain(skill: float) -> Dictionary:
 		if near_wave: i.jump_p = pl.floor_
 		elif e.st == "act" and e.move == "charge":  # pounce straight through
 			i.x = signf(d); i.dash_p = absf(d) < 190
+			if not pl.can_dash: i.x = -signf(d); i.jump_p = pl.floor_ or pl.wall != 0
+		elif e.move == "rush": i.x = signf(d) if not pl.floor_ else -signf(d); i.jump_p = (pl.floor_ and absf(d) < 330) or pl.wall != 0
 		else:
 			i.x = -signf(d)
 			if absf(pl.position.x - (game.level.arena.position.x - 48 if d > 0 else game.level.arena.end.x + 48)) < 170:  # cornered: pounce out underneath
@@ -355,18 +373,18 @@ func brain(skill: float) -> Dictionary:
 
 # Fights a guardian from outside its door, with the parts and lives a player might have by then.
 func fight(area: int) -> void:
-	var load_out: Array = [[["wolflegs"], 6], [["paws", "fangs"], 8]][0 if area == 2 else 1]
+	var load_out: Array = {2: [["wolflegs"], 6], 3: [["paws", "fangs"], 8], 6: [["sting"], 7]}[area]
 	for skill in [0.2, 0.5, 0.8]:
 		var wins := 0
 		var secs := 0.0
 		var left := 0.0
 		for n in 20:
-			game.restart()
+			game.restart(0)
 			var pl: Player = game.player
 			pl.owned = []; pl.worn = {}; pl.art.graft = pl.worn
 			for k in load_out[0]: game.gain(k, true)
 			game.travel(area)
-			pl.can_dash = true; pl.max_hp = load_out[1]; pl.hp = pl.max_hp
+			pl.can_dash = area < 4; pl.can_slam = area > 3; pl.max_hp = load_out[1]; pl.hp = pl.max_hp
 			for e in game.enemies.duplicate(): if not e.boss: game.enemies.erase(e); e.queue_free()
 			pl.position = Vector2(game.level.arena.position.x + 60, game.level.arena.end.y)
 			game.bot = brain.bind(skill)
@@ -405,7 +423,10 @@ func shots(area: int) -> void:
 		[[33, 28, "wolf"], [62, 12, ""], [105, 28, "lion"]],
 		[[27, 31, "shark"], [52, 33, ""], [40, 28, "komodo"], [104, 16, "komodo"]],
 		[[27, 28, "leopard"], [47, 16, ""], [74, 20, ""], [108, 28, "polar"]],
-		[[30, 28, "komodo"], [66, 13, "lion"], [44, 10, ""], [117, 28, "bear"]]][area]
+		[[30, 28, "komodo"], [66, 13, "lion"], [44, 10, ""], [117, 28, "bear"]],
+		[[16, 28, "scorp"], [38, 28, "fly"], [91, 14, ""], [98, 28, "pede"]],
+		[[36, 31, "gulper"], [27, 13, ""], [70, 28, ""], [92, 37, "pede"]],
+		[[24, 28, ""], [62, 14, ""], [110, 28, "queen"], [127, 28, ""]]][area]
 	for n in spots.size():
 		var k: Array = spots[n]
 		game.travel(area); game.mode = "play"; at(k[0], k[1]); game.player.inv = 60
@@ -428,3 +449,78 @@ func shots(area: int) -> void:
 		game.mode = "pause"; await game.wait(0.1); await snap("pc_pause")
 		game.saved = {v = 1}; game.mode = "title"; await game.wait(0.1); await snap("pc_title")
 		game.gain("fangs", true); game.mode = "body"; await game.wait(0.1); await snap("pc_body")
+
+# The slam, the swamp parts, the heirloom and the way between eras.
+func swamp() -> void:
+	var pl: Player = game.player
+	var high := func(): pl.position.y -= 130; pl.floor_ = false
+	var e := fresh([], "croc", 40.0); pl.can_slam = true; high.call()
+	drive(40, func(k): cur.dash_p = k == 1); ok("slam hits for 2", e.hp == 18, e.hp)
+	e = fresh(["plates"], "croc", 130.0); pl.can_slam = true; high.call()
+	drive(40, func(k): cur.dash_p = k == 1); ok("plates: 3, wider", e.hp == 17, e.hp)
+	fresh([]); pl.can_slam = true; pl.can_dash = true; high.call()
+	drive(3, func(k): cur.dash_p = k == 1); ok("button pounces once learned", pl.dash_t > 0 and not pl.slam)
+	fresh([]); pl.can_slam = true; pl.can_dash = true; high.call()
+	drive(3, func(k): cur.y = 1.0; cur.dash_p = k == 1); ok("down and pounce slams", pl.slam)
+	e = fresh([], "pede", 90.0); e.face = -1; claws(1); ok("plates turn a claw", e.hp == 20, e.hp)
+	e = fresh([], "pede", 90.0); e.face = 1; claws(1); ok("not from behind", e.hp == 19, e.hp)
+	e = fresh(["queenclaw"], "pede", 90.0); e.face = -1; claws(1); ok("queen's claws cut through", e.hp == 18, e.hp)
+	e = fresh([], "pede", 60.0); e.face = -1; pl.can_slam = true; high.call(); drive(40, func(k): cur.dash_p = k == 1; pl.inv = 1.0)
+	var a := e.flipped; pl.position.x = e.position.x - 90; claws(1); ok("slam flips it", a > 1 and e.hp == 17, [a, e.hp])
+	e = fresh(["pincers"], "wolf", 70.0); claws(1); ok("pincers hold", e.hp == 19 and e.held > 0, e.held)
+	e = fresh(["sting"], "croc", 165.0); claws(1); a = e.hp; e = fresh([], "croc", 165.0); claws(1); ok("sting reaches further", a == 19 and e.hp == 20, [a, e.hp])
+	fresh(["maw"]); pl.hp = 2
+	for k in 2: e = Enemy.new().setup("wolf", pl.position + Vector2(200, 0), game); game.actors.add_child(e); game.enemies.append(e); game.die(e, Vector2.RIGHT)
+	ok("maw feeds", pl.hp == 3, pl.hp)
+	fresh(["flywings"]); pl.position.y -= 200; pl.floor_ = false; drive(40, func(_k): cur.jump = true); ok("hover", pl.vel.y == 0, pl.vel.y)
+	drive(60, func(_k): cur.jump = true); ok("hover ends", pl.floor_)
+	fresh(["pedelegs"]); pl.position = Vector2(51 * 48 + 18, 17.8 * 48); pl.floor_ = false
+	var y0 := pl.position.y; drive(50, func(_k): cur.x = -1.0); ok("crawls up walls", pl.position.y < y0 - 60, y0 - pl.position.y)
+	e = fresh(["eyes"], "wolf", 120.0); e.st = "wind"; e.tm = 0.1; drive(2, func(_k): pass); ok("eyes slow danger", pl.slow > 0)
+	# rotten wood
+	game.restart(4); for q in game.enemies: q.queue_free()
+	game.enemies.clear(); game.bot = func(): return cur
+	pl.position = Level.at(96, 14); drive(20, func(_k): pass); ok("rotten floor holds", pl.floor_ and pl.position.y == 14 * 48)
+	pl.can_slam = true; drive(80, func(k): cur.jump = true; cur.jump_p = k == 0; cur.dash_p = k == 18); ok("slam goes through it", pl.position.y > 20 * 48, pl.position.y / 48)
+	game.restart(4); pl.position = game.level.shrine; game._places(); ok("learns the slam", pl.can_slam and not pl.can_dash)
+	# vents
+	game.travel(5); var burnt := [false]; pl.position = Level.at(70, 28); pl.hp = 5; for q in game.enemies: q.queue_free()
+	game.enemies.clear(); drive(220, func(_k): burnt[0] = burnt[0] or pl.hp < 5); ok("vents burn", burnt[0] and pl.hp >= 3, pl.hp)
+	# the queen's door, her brood, and what comes after
+	game.save_path = "user://test2.json"
+	game.travel(6); pl.max_hp = 8; pl.hp = 8; var b: Enemy = game.boss
+	pl.position = Level.at(103, 28); game._places(); ok("queen wakes", b.awake and game.level.shut)
+	game.hatch(b.position); ok("brood", game.enemies[-1].hp == 1 and not game.enemies[-1].big())
+	b.awake = false; game.boss = null; game.level.shut = false
+	pl.owned = []; pl.worn = {}; for k in ["queenclaw", "flywings", "eyes"]: game.gain(k, true)
+	cur = idle(); pl.position = game.level.exit_.get_center(); game.step(S); ok("asks what to keep", game.mode == "heir")
+	cur.spot = game.body.shut().get_center(); game.step(S); cur = idle(); game.step(S); ok("not yet", game.mode == "play")
+	pl.position = game.level.exit_.get_center(); game.step(S)
+	cur.spot = game.body.boxes().flywings.get_center(); game.step(S); ok("first tap marks", game.mode == "heir" and game.body.pick == "flywings"); game.step(S)
+	ok("reborn as the tiger", game.mode == "pass" and game.level.idx == 0 and pl.art.kind == "tiger" and pl.position.distance_to(game.level.dens[0]) < 5)
+	ok("one part, moves and hearts", pl.owned == ["flywings"] and pl.has("flywings") and pl.can_slam and pl.max_hp == 8, pl.owned)
+	ok("body screen shows it among the new", game.body.boxes().has("flywings") and game.body.boxes().has("wings") and not game.body.boxes().has("eyes"))
+	var d: Dictionary = game.read_save(); pl.owned = []; pl.worn = {}; game.restart(); game.load_save(d)
+	ok("heirloom survives a reload", pl.has("flywings") and pl.heirs == ["flywings"] and pl.can_slam and game.level.idx == 0)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path)); game.save_path = ""
+	cur = idle(); cur.jump_p = true; game.mode = "pass"; game.pass_t = 1.0; game.step(S); ok("tap skips the wait", game.mode == "play")
+	pl.position.x = 20; game._places(); ok("no way back between eras", game.level.idx == 0)
+
+func eras() -> void:   # pictures: swamp parts on both bodies, the heirloom choice, the screen between eras, two hunts on the title
+	RenderingServer.render_loop_enabled = false
+	var sets := [["maw", "pincers", "pedelegs", "flywings", "sting"], ["eyes", "queenclaw", "plates", "eeltail"], []]
+	for n in 6:
+		fresh(sets[n % 3]); game.player.art.setup("amph" if n < 3 else "tiger"); game.zoom = 2.6; game.zoom_to = 2.6; cur = idle()
+		await game.wait(0.3); cur.atk_p = n % 3 == 0; await game.wait(0.05); cur.atk_p = false; await snap("e%d" % n)
+	game.restart(6); game.pad.dev = "touch"
+	for k in ["maw", "eyes", "queenclaw", "pedelegs", "flywings", "sting"]: game.gain(k, true)
+	game.mode = "heir"; game.body.pick = "flywings"; await game.wait(0.1); await snap("heir")
+	game.player.max_hp = 8; game.player.can_slam = true; game.ascend("flywings"); await game.wait(1.6); await snap("pass")
+	for k in ["wings", "hide", "fin"]: game.gain(k, true)
+	game.mode = "body"; await game.wait(0.1); await snap("heir_body")
+	get_tree().root.size = Vector2i(560, 1100); await game.wait(0.3); await snap("heir_body_tall")
+	game.restart(6); game.player.owned = []; for k in ["maw", "eyes", "queenclaw", "pedelegs", "flywings", "sting"]: game.gain(k, true)
+	game.mode = "heir"; await game.wait(0.1); await snap("heir_tall")
+	game.player.max_hp = 12; game.player.can_slam = true; game.mode = "play"; game.card_t = 0; await game.wait(0.1); await snap("play_tall")
+	get_tree().root.size = Vector2i(1280, 720); await game.wait(0.3)
+	game.saved = {v = 1, other = {area = 4}}; game.respawn(); game.card_t = 0; game.mode = "title"; await game.wait(0.1); await snap("two_hunts")

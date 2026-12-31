@@ -15,6 +15,12 @@ const SPEC := {
 	"leopard": {L = 62, H = 30, ch = 14, wa = 11, hs = 12, lw = 10, head = "cat", c = "c9cfd8", d = "8d97a6", eye = "9dff9a", tail = 66, tw = 8},
 	"polar": {L = 116, H = 58, ch = 37, wa = 34, hs = 25, lw = 23, head = "bear", c = "dfe6ea", d = "a3b1bd", eye = "7fd0ff", tail = 7, tw = 10},
 	"shark": {L = 74, H = 18, ch = 17, wa = 15, hs = 17, lw = 8, head = "fish", c = "6f8794", d = "465a66", eye = "0a0a0a", tail = 34, tw = 22},
+	"amph": {L = 60, H = 20, ch = 15, wa = 14, hs = 16, lw = 11, head = "amph", c = "8a9448", d = "56632f", eye = "ffb43c", tail = 60, tw = 18},
+	"fly": {L = 44, H = 26, ch = 8, wa = 7, hs = 9, lw = 3, head = "bug", c = "3f9c8c", d = "1d4650", eye = "ff6a3c", tail = 0, tw = 5},
+	"scorp": {L = 62, H = 17, ch = 12, wa = 11, hs = 11, lw = 6, head = "bug", c = "a8642c", d = "5a3315", eye = "ffe04c", tail = 34, tw = 8},
+	"queen": {L = 164, H = 46, ch = 34, wa = 30, hs = 32, lw = 16, head = "bug", c = "cdb48c", d = "7d5f42", eye = "ff3c3c", tail = 90, tw = 22},
+	"pede": {L = 132, H = 12, ch = 14, wa = 14, hs = 12, lw = 4, head = "bug", c = "b5522a", d = "4a2416", eye = "ffd23c", tail = 0, tw = 5},
+	"gulper": {L = 78, H = 16, ch = 17, wa = 14, hs = 18, lw = 6, head = "fish", c = "66785c", d = "3b4a38", eye = "d8ff5a", tail = 40, tw = 18},
 	"eagle": {L = 34, H = 20, ch = 11, wa = 8, hs = 10, lw = 5, head = "bird", c = "6d5340", d = "46342a", eye = "ffd23c", tail = 24, tw = 13},
 }
 var kind := "tiger"
@@ -32,6 +38,8 @@ var flash := 0.0
 var gore := 0.0     # how blood-soaked it is
 var only := ""      # for torn-off pieces: head, front, rear, leg, tail, wing
 var headless := false
+var sting := 0.0    # a scorpion tail: 0 curled, 1 stabbing
+var limp := false   # tail hangs loose, for a scorpion on its back
 var graft := {}      # slot -> part id, for the player
 var t := randf() * 9.0
 
@@ -116,6 +124,9 @@ func _draw() -> void:
 	if kind == "shark":
 		_shark()
 		return
+	if kind in Swamp.KINDS:
+		Swamp.draw(self)
+		return
 	var c := col("c")
 	var d := col("d")
 	var L: float = s.L / 2.0
@@ -157,17 +168,23 @@ func _draw() -> void:
 		"paws": fc = Color("7d5638"); fat = 1.75
 		"talons": fc = Color("d8a531"); fat = 0.8
 		"frost": fc = Color("dfe6ea"); fat = 1.6
+		"pincers": fc = Color("a8642c")
+		"queenclaw": fc = Color("cdb48c"); fat = 1.5
 	match graft.get("legs", ""):
 		"wolflegs": rc = Color("6a7486")
 		"lionlegs": rc = Color("b98a4c")
 		"dragonlegs": rc = Color("9a8a62")
+		"pedelegs": rc = Color("6b321d")
 	var flap := (sin(t * 16) * 0.8 + 0.1) if air and vy < 0 else 0.75 if air else -0.12 + sin(t * 2) * 0.05
 	if graft.get("back") == "wings": _wing(Vector2(8, hy - s.wa), flap * 0.9 + 0.1, Color("46342a"))
+	if graft.get("back") == "flywings": Swamp.wings(self, Vector2(4, hy - s.wa), 58, t * (44 if air else 5))
 	leg(Vector2(-L + 4, hy), foot_at(-L + 4, PI, false), -0.9, rc.darkened(0.22), true)
 	leg(Vector2(L - 4, hy), foot_at(L - 4, 0.6, true), 0.8, fc.darkened(0.22), true, fat)
 	_tail(Vector2(-L - s.wa * 0.5, body_pts("")[0].y - 3), c)
 	shape(body_pts(""), c)
 	_marks("")
+	if graft.get("back") == "plates": Swamp.plates(self, -L * 0.9, L * 0.7, hy - s.wa * 0.85, 15, Color("b5522a"))
+	if graft.get("legs") == "pedelegs": Swamp.many_legs(self, -L * 0.95, L * 0.3, hy + s.wa * 0.4, 6, Color("6b321d"), 5)
 	if graft.get("back") == "hide":
 		for i in 8:
 			var x := lerpf(-L * 1.05, L, i / 7.0)
@@ -180,6 +197,7 @@ func _draw() -> void:
 		var a := aim.angle() + lerpf(1.1, -1.3, swipe)
 		ff = Vector2(L, hy) + Vector2.from_angle(a) * s.H * 1.2
 	leg(Vector2(L, hy), ff, 0.8, fc, true, fat)
+	if graft.get("claws") in ["pincers", "queenclaw"]: Swamp.pincer(self, Vector2(L, hy) + (ff - Vector2(L, hy)).limit_length(s.H * 1.24) + Vector2(3, -4), 7.0 if fat < 1.2 else 10.0, 0.5 if swipe > 0 else 0.15, (ff - Vector2(L, hy)).angle() if swipe > 0 else 0.1, fc)
 	if graft.get("back") == "wings": _wing(Vector2(3, hy - s.wa), flap, Color("6d5340"))
 	if not graft.is_empty():
 		if graft.has("claws"): _seam(Vector2(L + 1, hy - 3), s.lw * 0.95, 0.2)
@@ -237,10 +255,13 @@ func _seam(p: Vector2, r: float, a: float) -> void:
 	draw_line(p + u * r * 0.4, p + u * r * 0.4 + Vector2(0, 9 + sin(t * 1.7) * 3), BLOOD, 2.4, true)
 
 func _tail(p: Vector2, c: Color) -> void:
-	var croc: bool = s.head == "croc" or graft.get("tail") == "tail"
+	if graft.get("tail") == "sting":
+		Swamp.stinger(self, p, 34, 10, sting, Color("a8642c").lerp(Color.WHITE, flash * 0.85))
+		return
+	var croc: bool = s.head in ["croc", "amph"] or graft.get("tail") in ["tail", "eeltail"]
 	var tl: float = 66.0 if graft.has("tail") else float(s.tail)
-	var tw: float = {"tail": 17.0, "leotail": 9.0}.get(graft.get("tail", ""), float(s.tw))
-	if graft.has("tail"): c = Color("64805a" if croc else "c9cfd8").lerp(Color.WHITE, flash * 0.85)
+	var tw: float = {"tail": 17.0, "leotail": 9.0, "eeltail": 24.0}.get(graft.get("tail", ""), float(s.tw))
+	if graft.has("tail"): c = Color({"tail": "64805a", "eeltail": "66785c"}.get(graft.tail, "c9cfd8")).lerp(Color.WHITE, flash * 0.85)
 	var n := 9
 	var up := PackedVector2Array()
 	var dn := PackedVector2Array()
@@ -280,6 +301,13 @@ func _marks(part: String) -> void:
 			var x := lerpf(-L * 0.8, L * 0.8, i / 5.0)
 			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
 			draw_line(Vector2(x, y0 + s.wa * 0.5), Vector2(x - s.wa * 0.4, y0 + s.wa * 0.9), col("d"), 2.5, true)
+	if kind == "amph":   # pale belly and wet blotches
+		if part == "": draw_line(Vector2(-L * 0.8, b[8].y - 3), Vector2(L * 0.7, b[6].y - 4), Color("d6cf94").lerp(Color.WHITE, flash), 6.0, true)
+		for i in 9:
+			var x := lerpf(-L * 0.95, L * 0.9, fposmod(i * 0.382, 1.0))
+			if (part == "front" and x < 2) or (part == "rear" and x > -2): continue
+			draw_circle(Vector2(x, y0 + 4 + (i % 3) * s.wa * 0.4), 3.2 + i % 3, col("d"))
+			draw_circle(Vector2(x - 1, y0 + 3 + (i % 3) * s.wa * 0.4), 1.2, Color("c8d27a"))
 	if kind == "leopard":
 		for i in 12:
 			var x := lerpf(-L * 0.95, L * 0.95, fposmod(i * 0.382, 1.0))
@@ -299,13 +327,22 @@ func _head(m: Transform2D) -> void:
 		var mane := PackedVector2Array()
 		for i in 16: mane.append(Vector2.from_angle(i * TAU / 16) * r * (1.9 if i % 2 else 1.5) + Vector2(-r * 0.4, r * 0.25))
 		shape(mane, Color("4a2b14").lerp(Color.WHITE, flash * 0.8), false)
-	var long: float = {"cat": 1.25, "dog": 1.9, "croc": 3.1, "bear": 1.6}[s.head]
+	var long: float = {"cat": 1.25, "dog": 1.9, "croc": 3.1, "bear": 1.6, "amph": 1.4}[s.head]
 	long = s.get("long", long)
-	var th: float = {"cat": 0.62, "dog": 0.42, "croc": 0.36, "bear": 0.55}[s.head]
+	var th: float = {"cat": 0.62, "dog": 0.42, "croc": 0.36, "bear": 0.55, "amph": 0.62}[s.head]
+	var flat: bool = s.head in ["croc", "amph"]
 	var rows: bool = s.head == "croc"
 	var tooth := 1.0
 	if graft.get("head") == "jaws": d = Color("64805a"); long = 2.1; rows = true
 	elif graft.get("head") == "fangs": d = Color("6a7486"); tooth = 1.7
+	elif graft.get("head") == "maw":
+		Swamp.maw(self, Vector2.ZERO, r / 15.0, Color("66785c").lerp(Color.WHITE, flash * 0.85), Color("3b4a38"))
+		draw_set_transform_matrix(base)
+		return
+	if s.head == "amph":
+		Swamp.shovel(self, r, c, d, base * m)
+		draw_set_transform_matrix(base)
+		return
 	# lower jaw
 	draw_set_transform_matrix(base * m * Transform2D(jaw * 0.75, Vector2(r * 0.2, r * 0.35)))
 	shape(PackedVector2Array([Vector2(-r * 0.3, 0), Vector2(r * (long - 0.35), r * 0.02), Vector2(r * (long - 0.3), r * 0.3), Vector2(0, r * 0.45)]), d, false)
@@ -316,13 +353,13 @@ func _head(m: Transform2D) -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 2, 0), Vector2(x + 2, 0), Vector2(x, -r * 0.3)]), BONE)
 	draw_set_transform_matrix(base * m)
 	# ears
-	if s.head != "croc":
+	if not flat:
 		var e := r * (0.75 if s.head == "dog" else 0.5)
 		var ex := -r * 0.45
 		if s.head == "dog": shape(PackedVector2Array([Vector2(ex - e * 0.5, -r * 0.6), Vector2(ex - e * 0.3, -r - e * 0.9), Vector2(ex + e * 0.5, -r * 0.8)]), d, false)
 		else: draw_circle(Vector2(ex, -r * 0.95), e * 0.8 + 2, INK); draw_circle(Vector2(ex, -r * 0.95), e * 0.8, d)
 	# skull and muzzle
-	shape(PackedVector2Array([Vector2(-r, 0), Vector2(-r * 0.6, -r * 0.85), Vector2(r * 0.25, -r * (0.95 if s.head != "croc" else 0.7)), Vector2(r * 0.8, -r * th * 0.75), Vector2(r * long, -r * th * 0.6), Vector2(r * (long + 0.12), r * 0.1), Vector2(r * long * 0.9, r * 0.38), Vector2(r * 0.2, r * 0.5), Vector2(-r * 0.6, r * 0.75)]), c)
+	shape(PackedVector2Array([Vector2(-r, 0), Vector2(-r * 0.6, -r * 0.85), Vector2(r * 0.25, -r * (0.95 if not flat else 0.7)), Vector2(r * 0.8, -r * th * 0.75), Vector2(r * long, -r * th * 0.6), Vector2(r * (long + 0.12), r * 0.1), Vector2(r * long * 0.9, r * 0.38), Vector2(r * 0.2, r * 0.5), Vector2(-r * 0.6, r * 0.75)]), c)
 	draw_circle(Vector2(r * (long + 0.02), -r * th * 0.4), r * 0.17, INK)
 	for i in (7 if s.head == "croc" else 4 if rows else 2):
 		var x: float = r * (long - 0.15) - i * r * (0.38 if rows else 0.42)
@@ -331,6 +368,10 @@ func _head(m: Transform2D) -> void:
 		for i in 3: draw_line(Vector2(-r * (0.1 + i * 0.28), -r * 0.8), Vector2(-r * (0.05 + i * 0.22), -r * 0.35), INK, 2.5, true)
 		draw_line(Vector2(-r * 0.3, r * 0.3), Vector2(r * 0.1, r * 0.1), INK, 2.0, true)
 	var eye := Vector2(r * 0.4, -r * 0.32)
+	if graft.get("head") == "eyes":
+		Swamp.bug_eye(self, Vector2(r * 0.25, -r * 0.45), r * 0.62, Color("ff6a3c"))
+		draw_set_transform_matrix(base)
+		return
 	draw_circle(eye, r * 0.36, Color(Color(s.eye), 0.25))
 	draw_circle(eye, r * 0.17, Color(s.eye))
 	draw_line(eye + Vector2(-r * 0.3, -r * 0.3), eye + Vector2(r * 0.3, -r * 0.12), INK, 2.5, true)

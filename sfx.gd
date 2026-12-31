@@ -51,7 +51,7 @@ func music(n: String) -> void:
 					if q >= 0 and q < 0.25: h += sin(q * TAU * (72 - q * 120)) * (1 - q * 4) * 0.9
 				return h + sin(t * TAU * 45) * 0.12 * (0.6 + 0.4 * sin(t * TAU * 5)))
 		else:   # whole cycles in 6 s, so the loop has no click
-			var f: float = {"0": 55.0, "1": 49.0, "2": 73.5, "3": 41.0}[n]
+			var f: float = {"0": 55.0, "1": 49.0, "2": 73.5, "3": 41.0, "4": 65.4, "5": 58.3, "6": 43.7}[n]
 			beds[n] = make(6.0, func(t, _u): return (sin(t * TAU * f) * 0.3 + sin(t * TAU * f * 1.5) * 0.17 * (0.5 + 0.5 * sin(t * TAU / 6)) + sin(t * TAU * f * 2 + sin(t * TAU / 3) * 2) * 0.1 + sin(t * TAU * f * 4) * 0.05 * (0.5 - 0.5 * cos(t * TAU / 3))) * 0.8)
 		beds[n].loop_mode = AudioStreamWAV.LOOP_FORWARD
 		beds[n].loop_end = beds[n].data.size() / 2

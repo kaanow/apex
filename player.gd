@@ -16,6 +16,13 @@ var wet := false
 var ice := false
 var blood := 0.0          # 0..100, a heal costs 33
 var can_dash := false
+var can_slam := false
+var slam := false          # falling, claws first
+var hover := 0.0
+var eyes_cd := 0.0
+var slow := 0.0           # everything else moves slowly while this runs
+var meals := 0
+var heirs: Array = []     # parts kept from earlier eras
 var coyote := 0.0
 var buf := 0.0
 var dash_t := 0.0
@@ -35,8 +42,11 @@ var hide_cd := 0.0
 var combo := 0
 
 func _init() -> void:
-	art = Beast.new().setup("tiger")
+	art = Beast.new().setup("amph")
 	add_child(art)
+
+func knows(move: String) -> bool:
+	return can_slam if move == "slam" else can_dash
 
 func has(id: String) -> bool:
 	return id in worn.values()
@@ -52,7 +62,7 @@ func box() -> Rect2:
 
 # i: x, y (-1 up, 1 down), jump, jump_p, atk_p, dash_p, heal
 func step(dt: float, i: Dictionary) -> void:
-	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv", "hide_cd"]: set(k, maxf(0, get(k) - dt))
+	for k in ["coyote", "buf", "dash_cd", "atk_cd", "lock", "inv", "hide_cd", "eyes_cd", "slow"]: set(k, maxf(0, get(k) - dt))
 	if i.jump_p: buf = 0.12
 	wet = game.level.wet(position - Vector2(0, 20))
 	if wet: air_jump = true; dash_ok = true
@@ -69,12 +79,20 @@ func step(dt: float, i: Dictionary) -> void:
 			game.sfx.play("heal"); game.fx.dust(position - Vector2(0, 20), 14, Color("ff5964"), 220)
 	else: heal_t = 0
 	if i.x != 0 and lock <= 0 and dash_t <= 0: face = signf(i.x)
-	if i.dash_p and can_dash and dash_cd <= 0 and dash_ok:
+	# In the air, Pounce with the stick down is a slam. Before the pounce is learned, the button alone does it.
+	if i.dash_p and can_slam and not floor_ and not wet and not slam and dash_t <= 0 and (i.y > 0 or not can_dash):
+		slam = true; vel = Vector2(0, -180)
+		game.sfx.play("dash", 0, 0.7)
+	elif i.dash_p and can_dash and not slam and dash_cd <= 0 and dash_ok:
 		dash_t = 0.21; dash_cd = 0.24 if has("leotail") else 0.48; dash_ok = floor_
 		if wall != 0 and not floor_: face = -wall
 		struck.clear()
 		game.sfx.play("dash"); game.fx.dust(position - Vector2(0, 16), 9)
-	if dash_t > 0:
+	if slam:
+		vel = Vector2(move_toward(vel.x, i.x * 90, 900 * dt), minf(vel.y + 6500 * dt, 1300))
+		if randf() < 0.6: game.fx.dust(position - Vector2(randf_range(-14, 14), 40), 1, Color("ffe2a6"), 60)
+		if wet: slam = false
+	elif dash_t > 0:
 		dash_t -= dt
 		vel = Vector2(face * 900, 0)
 		game.pounce_hits(self)
@@ -83,18 +101,21 @@ func step(dt: float, i: Dictionary) -> void:
 		var want: float = 0.0 if healing else i.x * RUN * (1.25 if has("wolflegs") else 1.0)
 		if lock <= 0: vel.x = move_toward(vel.x, want, ((1300 if ice else 3600) if floor_ else 2600) * dt)
 		if wet:   # swimming: slow, floaty, every press of jump is a stroke
-			var sp := 1.5 if has("fin") else 1.0
+			var sp := 1.5 if has("fin") or has("eeltail") else 1.0
 			vel.x = clampf(vel.x, -215 * sp, 215 * sp)
 			vel.y = move_toward(vel.y, 235.0 if i.y > 0 else 90.0, (900 if vel.y > 90 else 700) * dt)
 			if buf > 0:
 				buf = 0
-				vel.y = -330 if game.level.wet(position - Vector2(0, 62)) else JUMP * 0.92
+				vel.y = -330 if game.level.wet(position - Vector2(0, 62)) else JUMP * (1.2 if has("eeltail") else 0.92)
 				game.sfx.play("jump", -4, 0.7)
 		else: vel.y = minf(vel.y + GRAV * dt, 950)
 		if not i.jump and vel.y < -260 and not wet: vel.y = move_toward(vel.y, -260, 5200 * dt)
 		var hold: bool = wall != 0 and not floor_ and i.x == wall
 		var slip := 0.0 if has("dragonlegs") else 130.0
 		if hold and vel.y > slip: vel.y = slip; dash_ok = true; air_jump = true
+		if hold and has("pedelegs"): vel.y = move_toward(vel.y, -170, 3200 * dt); air_jump = true
+		if floor_ or wet or wall != 0: hover = 1.1
+		elif has("flywings") and i.jump and hover > 0 and vel.y > 0: vel.y = 0; hover -= dt
 		if has("wings") and i.jump and not floor_ and vel.y > 150: vel.y = 150
 		if buf > 0 and not healing:
 			if i.y > 0 and floor_ and game.level.tile(int(position.x / 48), int((position.y + 4) / 48)) == 2:
@@ -108,9 +129,12 @@ func step(dt: float, i: Dictionary) -> void:
 			elif has("wings") and air_jump:
 				vel.y = JUMP * 0.88; buf = 0; air_jump = false
 				game.sfx.play("dash", -4, 1.3); game.fx.dust(position - Vector2(0, 14), 12, Color("d8c7ae"), 200)
-	if i.atk_p and atk_cd <= 0 and dash_t <= 0 and not healing: attack(i.y)
+	if i.atk_p and atk_cd <= 0 and dash_t <= 0 and not slam and not healing: attack(i.y)
 	var was := vel.y
 	game.level.slide(self, dt)
+	if slam and (floor_ or game.slam_meets(self)):
+		slam = false
+		game.slam(self)
 	drop = drop and not floor_ and vel.y < 200
 	if floor_ and was > 600: game.fx.dust(position, 7)
 	pose(dt, i, healing)
@@ -134,15 +158,19 @@ func attack(y: float) -> void:
 	game.sfx.play("swipe")
 	var r := Rect2(c + d * 48 - Vector2(48, 34), Vector2(96, 68)) if d.x != 0 else Rect2(c + d * 48 - Vector2(40, 46), Vector2(80, 92))
 	if big: r = r.grow(16)
-	var dmg := 2 if big else 1
+	var dmg := 2 if big or has("queenclaw") else 1
 	if has("talons") and d == Vector2.DOWN: dmg = 3
 	var got: bool = game.claw(r, d, dmg)
 	if got and has("jaws"):
 		combo += 1
 		if combo % 3 == 2: art.jaw = 1.0   # the next one is the bite
+	if has("sting") and d.x != 0:
+		art.sting = 1.0
+		game.claw(Rect2(c + d * 135 - Vector2(40, 34), Vector2(80, 68)), d, 1)
 	if has("tail") and d.x != 0:
 		game.fx.arc(c - d * 14, (-d).angle(), 82)
 		game.claw(Rect2(c - d * 52 - Vector2(48, 30), Vector2(96, 60)), -d, 1)
+	if d == Vector2.UP: game.break_wood(position + Vector2(0, -80))   # from below, claws are enough
 	if d == Vector2.DOWN and (got or game.level.spiked(position + Vector2(0, 40)) or game.level.spiked(position + Vector2(0, 64))):
 		vel.y = -640; dash_ok = true; air_jump = true; coyote = 0
 	elif got and d.x != 0:
@@ -155,9 +183,11 @@ func pose(dt: float, i: Dictionary, healing: bool) -> void:
 	art.run = move_toward(art.run, clampf(absf(vel.x) / RUN, 0, 1), dt * 8)
 	art.ph += absf(vel.x) * dt * 0.052
 	art.swipe = maxf(0, art.swipe - dt * 6)
+	art.sting = maxf(0, art.sting - dt * 5)
 	art.jaw = move_toward(art.jaw, 0.9 if art.swipe > 0 or dash_t > 0 else 0.0, dt * 9)
 	art.crouch = move_toward(art.crouch, 1.0 if healing else 0.0, dt * 7)
 	if art.swipe <= 0: art.head_rot = move_toward(art.head_rot, 0, dt * 6)
 	art.rotation = lerp_angle(art.rotation, face * clampf(vel.y / 1800.0, -0.4, 0.4) if not floor_ and dash_t <= 0 else 0.0, minf(1, dt * 12))
+	if slam: art.rotation = face * 1.15; art.swipe = 0.6; art.jaw = 1.0
 	visible = inv <= 0 or fmod(inv, 0.14) < 0.09
 	if wall != 0 and not floor_ and i.x == wall: art.rotation = -face * 1.05

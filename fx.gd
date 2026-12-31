@@ -9,13 +9,13 @@ var bits: Node2D          # pieces lie behind the living
 
 class Stains extends Node2D:
 	var a: Array = []
-	func add(p: Vector2, r: float, wall: bool) -> void:
-		a.append([p, r, wall, randf_range(0.5, 1.0)])
+	func add(p: Vector2, r: float, wall: bool, tint: Color) -> void:
+		a.append([p, r, wall, tint.darkened(randf_range(0.3, 0.6))])
 		if a.size() > 420: a = a.slice(80)
 		queue_redraw()
 	func _draw() -> void:
 		for s in a:
-			var c := Color(0.55 * s[3] + 0.1, 0.02, 0.05)
+			var c: Color = s[3]
 			if s[2]:
 				draw_line(s[0], s[0] + Vector2(0, s[1] * 4.0), c, s[1], true)
 				draw_circle(s[0], s[1], c)
@@ -25,10 +25,11 @@ class Stains extends Node2D:
 				draw_set_transform(Vector2.ZERO)
 				if s[1] > 5: draw_line(s[0], s[0] + Vector2(0, s[1] * 2.2), c, 3.0, true)
 
-func spray(p: Vector2, dir: Vector2, n: int, speed := 420.0, spread := 0.7) -> void:
+func spray(p: Vector2, dir: Vector2, n: int, speed := 420.0, spread := 0.7, kind := "") -> void:
+	var c := Swamp.ICHOR if kind != "" and Beast.SPEC[kind].head == "bug" else Color("c4101c")
 	for i in n:
 		var v := dir.rotated(randf_range(-spread, spread)) * speed * randf_range(0.25, 1.15)
-		drops.append([p + Vector2(randf_range(-5, 5), randf_range(-5, 5)), v, randf_range(1.8, 6.0), Color("c4101c").darkened(randf() * 0.45), randf_range(0.9, 2.2), true])
+		drops.append([p + Vector2(randf_range(-5, 5), randf_range(-5, 5)), v, randf_range(1.8, 6.0), c.darkened(randf() * 0.45), randf_range(0.9, 2.2), true])
 	if drops.size() > 520: drops = drops.slice(drops.size() - 520)
 
 func dust(p: Vector2, n: int, c := Color("7d98a0"), speed := 130.0) -> void:
@@ -69,7 +70,7 @@ func step(dt: float) -> void:
 		if d[5] and lv.solid(q):
 			if randf() < 0.55:
 				var from_top: bool = not lv.solid(Vector2(q.x, d[0].y - 6)) and d[1].y > 0
-				stains.add(Vector2(q.x, floorf(q.y / 48) * 48 + 2) if from_top and lv.solid(Vector2(d[0].x, q.y)) else q, d[2] * randf_range(0.8, 1.7), not from_top)
+				stains.add(Vector2(q.x, floorf(q.y / 48) * 48 + 2) if from_top and lv.solid(Vector2(d[0].x, q.y)) else q, d[2] * randf_range(0.8, 1.7), not from_top, d[3])
 			continue
 		d[0] = q
 		keep.append(d)
@@ -79,15 +80,15 @@ func step(dt: float) -> void:
 	for g in gibs:
 		if g.bleed > 0 and absf(g.n.position.x - game.player.position.x) < 1100:
 			g.bleed -= dt
-			if randf() < 0.5: spray(g.n.position, Vector2.UP, 1, 150, 1.5)
+			if randf() < 0.5: spray(g.n.position, Vector2.UP, 1, 150, 1.5, g.n.kind)
 		if g.rest: continue
 		g.vel.y += 1500 * dt
 		var p: Vector2 = g.n.position
 		var q: Vector2 = p + g.vel * dt
-		if lv.solid(Vector2(q.x, p.y)): g.vel.x *= -0.4; q.x = p.x; spray(p, Vector2.UP, 3, 160, 1.5)
+		if lv.solid(Vector2(q.x, p.y)): g.vel.x *= -0.4; q.x = p.x; spray(p, Vector2.UP, 3, 160, 1.5, g.n.kind)
 		if lv.solid(q + Vector2(0, g.r)):
 			if g.vel.y > 160:
-				spray(q, Vector2.UP, 5, 200, 1.2)
+				spray(q, Vector2.UP, 5, 200, 1.2, g.n.kind)
 				g.vel.y *= -0.32; g.vel.x *= 0.6; g.spin *= 0.5
 			else:
 				g.rest = true

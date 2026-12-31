@@ -1,6 +1,6 @@
 # Apex
 
-A gory side-scrolling action game about apex predators. You are a white tiger. Cross four areas, kill what else hunts there, wear what falls off, and take down Old Ruin, the grizzly.
+A gory side-scrolling action game about apex predators. You are one predator spirit, reborn through the ages. In the Coal Swamp you are a giant amphibian: cross three areas, learn the slam and split the Pale Queen. Keep one torn-off part, and wake as a white tiger with four more areas to cross and Old Ruin, the grizzly, at the end.
 
 Open the folder in Godot 4.8 and press Play.
 
@@ -10,6 +10,7 @@ Open the folder in Godot 4.8 and press Play.
 | Jump | Jump | Space | A |
 | Claw | Claw | J or left click | X |
 | Pounce, once learned | Pounce | L, Shift or right click | B, RB or RT |
+| Slam, once learned | Slam in the air. With the pounce too: thumb down and Pounce | L or Shift in the air. With the pounce too: S and L |
 | Heal | Hold heal | Hold H | Hold Y, LB or LT |
 | Body parts | Body | I or Tab | View |
 | Pause | Pause | Esc or P | Menu |

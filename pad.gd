@@ -129,6 +129,9 @@ func read() -> Dictionary:
 
 # The word for a control on whatever was used last.
 func word(k: String) -> String:
+	if k == "slam":   # needs the stick only once the pounce shares its button
+		if game.player.can_dash: return {"touch": "hold your left thumb down and tap Pounce", "keys": "hold S and press L or Shift", "pad": "hold down and press B or RT"}[dev]
+		return {"touch": "tap Slam", "keys": "press L or Shift", "pad": "press B or RT"}[dev]
 	return {"touch": {"dash": "Tap Pounce", "body": "Tap Body", "dive": "hold your left thumb down and tap Claw"}, "keys": {"dash": "Press L or Shift", "body": "Press I", "dive": "hold S and press J or click"}, "pad": {"dash": "Press B or RT", "body": "Press View", "dive": "hold down and press X"}}[dev][k]
 
 func _draw() -> void:
@@ -148,10 +151,10 @@ func _draw() -> void:
 	draw_circle(p, 78, Color(1, 1, 1, 0.06)); draw_arc(p, 78, 0, TAU, 40, Color(1, 1, 1, 0.22), 2, true)
 	draw_circle(p + knob, 34, Color(1, 1, 1, 0.22))
 	for k in btn:
-		if k in ["body", "menu"] or k == "dash" and not game.player.can_dash: continue
+		if k in ["body", "menu"] or k == "dash" and not (game.player.can_dash or game.player.can_slam): continue
 		var on: bool = k in held.values()
 		var ready: bool = k != "heal" or (game.player.blood >= 33 and game.player.hp < game.player.max_hp)
 		var c: Color = {"jump": Color("8fc7d8"), "claw": Color("f1ede2"), "dash": Color("ffc34d"), "heal": Color("e0303c")}[k]
 		draw_circle(btn[k][0], btn[k][1], Color(c, 0.4 if on else 0.13 if ready else 0.05))
 		draw_arc(btn[k][0], btn[k][1], 0, TAU, 40, Color(c, 0.75 if ready else 0.2), 2.5, true)
-		draw_string(f, btn[k][0] + Vector2(-60, 9), {"jump": "Jump", "claw": "Claw", "dash": "Pounce", "heal": "Hold\nheal".replace("\n", " ")}[k], HORIZONTAL_ALIGNMENT_CENTER, 120, 26, Color(1, 1, 1, 0.9 if ready else 0.35))
+		draw_string(f, btn[k][0] + Vector2(-60, 9), {"jump": "Jump", "claw": "Claw", "dash": "Pounce" if game.player.can_dash else "Slam", "heal": "Hold\nheal".replace("\n", " ")}[k], HORIZONTAL_ALIGNMENT_CENTER, 120, 26, Color(1, 1, 1, 0.9 if ready else 0.35))

@@ -17,7 +17,10 @@ var enemies: Array = []
 var loot: Array = []       # dropped body parts: {id, n (its picture), vel, life}
 var luck := 0.0
 var shots: Array = []      # rocks and shockwaves: [pos, vel, kind, life]
-var mode := "title"        # title, play, pause, body, kill, dead, won
+var mode := "title"        # title, pass (between eras), play, pause, body, heir (choosing what to keep), kill, help, dead, won
+var pass_t := 0.0
+var pass_note := ""
+var other := {}            # a second hunt, set aside when a new one starts
 var den := 0
 var cp_area := 0           # where you wake: area and den
 var rested := -1
@@ -55,6 +58,11 @@ var bot: Callable          # tests drive the player through this
 var frozen := 0.0
 var glow: GradientTexture2D
 
+const BOSS := {   # name on the health bar, what the door says, the kill
+	"bear": ["OLD RUIN, THE GRIZZLY", "OLD RUIN HAS NOT EATEN TODAY", "OLD RUIN, RUINED"],
+	"polar": ["THE WHITE DEATH", "THE WHITE DEATH SMELLS YOU", "RED SNOW"],
+	"queen": ["THE PALE QUEEN", "THE PALE QUEEN FEELS YOUR FOOTSTEPS", "THE QUEEN IS SPLIT"]}
+
 class Back extends Node2D:
 	var game
 	func _draw() -> void:
@@ -74,7 +82,8 @@ class Back extends Node2D:
 			for i in range(int(off / gap) - 1, int((off + v.x) / gap) + 2):
 				var r := absf(fposmod(sin(i * 12.9 + l * 4.1) * 437.5, 1.0))
 				var p := Vector2(i * gap - off + r * 180, by)
-				if r < 0.55:  # a giant's ribcage
+				if game.level.idx > 3: scale_tree(p, sc, r, c, i)
+				elif r < 0.55:  # a giant's ribcage
 					for k in 6:
 						var x := p.x + k * 46 * sc
 						var h := (190 - absf(k - 2.5) * 26) * sc
@@ -88,6 +97,21 @@ class Back extends Node2D:
 						var b := a + Vector2(s * (110 - k * 12), -70) * sc
 						draw_line(a, b, c, (10 - k) * sc, true); draw_line(b, b + Vector2(s * 26, -48) * sc, c, 4 * sc, true)
 			draw_rect(Rect2(0, by + 130, v.x, v.y), Color(c, 0.75))
+
+	# Giant clubmosses and horsetails: the forest that became coal.
+	func scale_tree(p: Vector2, sc: float, r: float, c: Color, i: int) -> void:
+		if r < 0.6:   # bare trunk, forked crown
+			var top := p + Vector2(0, -330 - r * 160) * sc
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-34, 420) * sc, top + Vector2(-10, 0) * sc, top + Vector2(10, 0) * sc, p + Vector2(38, 420) * sc]), c)
+			for s in [-1, 1]:
+				var f := top + Vector2(s * 62, -70) * sc
+				draw_line(top + Vector2(0, 8) * sc, f, c, 13 * sc, true)
+				for k in 9: draw_line(f, f + Vector2.from_angle(-PI / 2 + s * 0.3 + (k - 4) * 0.36) * (74 + 16 * sin(k * 2.0 + i)) * sc, c, 6 * sc, true)
+		else:   # horsetail: a jointed stem with whorls of needles
+			for k in 7:
+				var a := p + Vector2(0, 60 - k * 62) * sc
+				draw_line(a + Vector2(0, 360 if k == 0 else 0) * sc, a - Vector2(0, 62) * sc, c, (17 - k * 1.8) * sc, true)
+				for j in 8: draw_line(a, a + Vector2((j - 3.5) * (22 - k * 2), -34 + absf(j - 3.5) * 5) * sc, c, 3.5 * sc, true)
 
 class Front extends Node2D:
 	var game
@@ -110,11 +134,20 @@ class Front extends Node2D:
 		for c in game.hanging:
 			var p := Level.at(c[0], c[1])
 			for k in [[-14, 34], [0, 58], [13, 28]]: draw_colored_polygon(PackedVector2Array([p + Vector2(k[0] - 7, -2), p + Vector2(k[0] + 7, -2), p + Vector2(k[0], k[1])]), Color("dff3ff"))
-		if lv.shrine != null and not game.player.can_dash:
+		for a in lv.vents: vent(a)
+		if game.goes_on():   # the seam at the end of an era
+			var p := Vector2(lv.exit_.get_center().x + 20, lv.exit_.end.y)
+			draw_texture_rect(game.glow, Rect2(p - Vector2(230, 260), Vector2(460, 420)), false, Color(1, 0.6, 0.2, 0.55 + 0.15 * sin(game.clock * 2)))
+			for k in 9: draw_circle(p + Vector2((k - 4) * 17, -4 - (k % 3) * 5), 15 - absf(k - 4) * 1.5, Color("120b09") if k % 2 else Color("2b1a12"))
+			for k in 5: draw_line(p + Vector2((k - 2) * 24 - 8, -14), p + Vector2((k - 2) * 24 + 8, -8), Color(1, 0.55, 0.15, 0.6 + 0.4 * sin(game.clock * 3 + k)), 3.0, true)
+		if lv.shrine != null and not game.player.knows(lv.gift):
 			var p: Vector2 = lv.shrine + Vector2(0, -46 + sin(game.clock * 2) * 6)
 			draw_texture_rect(game.glow, Rect2(p - Vector2(130, 130), Vector2(260, 260)), false, Color(1, 0.75, 0.3, 0.7))
-			for k in 3: draw_line(p + Vector2(-18 + k * 14, -20), p + Vector2(-8 + k * 14, 20), Color("ffd98a"), 6.0, true)
-		for s in lv.signs if game.mode == "play" and game.cap_t <= 0 else []:
+			if lv.gift == "slam":
+				for k in 3: draw_polyline(PackedVector2Array([p + Vector2(-20, -24 + k * 16), p + Vector2(0, -8 + k * 16), p + Vector2(20, -24 + k * 16)]), Color("ffd98a"), 6.0, true)
+			else:
+				for k in 3: draw_line(p + Vector2(-18 + k * 14, -20), p + Vector2(-8 + k * 14, 20), Color("ffd98a"), 6.0, true)
+		for s in lv.signs if game.mode == "play" and game.cap_t <= 0 and game.card_t <= 0 else []:
 			var near := clampf(1.6 - absf(game.player.position.x - s[0].x) / 330.0, 0, 1)
 			if near > 0: draw_string(game.f_body, s[0] - Vector2(250, 0), {"touch": s[1], "keys": s[2], "pad": s[s.size() - 1] if s.size() > 3 else s[2]}[game.pad.dev], HORIZONTAL_ALIGNMENT_CENTER, 500, 27, Color(0.92, 0.96, 0.95, near))
 		if lv.shut:
@@ -137,6 +170,27 @@ class Front extends Node2D:
 				var p: Vector2 = e.position + Vector2(0, -e.hh - 34 + sin(game.clock * 9) * 4)
 				draw_string(game.f_head, p - Vector2(100, 0), "FINISH IT", HORIZONTAL_ALIGNMENT_CENTER, 200, 26, Color("ff3b46"))
 
+	func vent(a: Array) -> void:
+		var p := Vector2((a[0] + 0.5) * 48, a[1] * 48)
+		for k in 4: draw_circle(p + Vector2((k - 1.5) * 13, 2), 8, Color("1a0f0a"))
+		var h: float = game.burning(a)
+		if h == 0: return
+		if h < 0:   # about to go: bubbles and a glow
+			draw_texture_rect(game.glow, Rect2(p - Vector2(60, 50), Vector2(120, 80)), false, Color(1, 0.5, 0.1, 0.7))
+			for k in 4: draw_circle(p + Vector2(sin(k * 2.4) * 18, -fposmod(game.clock * 60 + k * 11, 34)), 3.5, Color("ffc34d"))
+			return
+		draw_texture_rect(game.glow, Rect2(p - Vector2(130, 230), Vector2(260, 290)), false, Color(1, 0.45, 0.1, 0.5))
+		for q in [[24.0, 132.0, Color("d8431a")], [16.0, 104.0, Color("ff8f2a")], [9.0, 68.0, Color("ffe9a0")]]:
+			var l := PackedVector2Array(); var rr := PackedVector2Array()
+			for k in 7:
+				var u := k / 6.0
+				var x: float = q[0] * (1 - u * u) * (0.8 + 0.3 * sin(game.clock * 23 + k * 1.9)) + 0.5
+				var y: float = -q[1] * h * u
+				var bend := sin(game.clock * 17 + k) * 7 * u
+				l.append(p + Vector2(-x + bend, y)); rr.append(p + Vector2(x + bend, y))
+			rr.reverse(); l.append_array(rr)
+			if not Geometry2D.triangulate_polygon(l).is_empty(): draw_colored_polygon(l, q[2])
+
 class Water extends Node2D:
 	var game
 	func _draw() -> void:
@@ -154,9 +208,9 @@ class Weather extends Node2D:   # dust, spores, snow or embers
 		var v: Vector2 = game.view
 		var k: int = game.level.idx
 		var t := Time.get_ticks_msec() * 0.001
-		var fall: float = [9.0, -14.0, 75.0, -48.0][k]
-		var c: Color = [Color(0.8, 0.95, 1, 0.22), Color(0.8, 1, 0.5, 0.35), Color(1, 1, 1, 0.75), Color(1, 0.55, 0.2, 0.7)][k]
-		for i in [26, 34, 70, 46][k]:
+		var fall: float = [9.0, -14.0, 75.0, -48.0, -11.0, 16.0, -55.0][k]
+		var c: Color = [Color(0.8, 0.95, 1, 0.22), Color(0.8, 1, 0.5, 0.35), Color(1, 1, 1, 0.75), Color(1, 0.55, 0.2, 0.7), Color(1, 1, 0.6, 0.35), Color(0.6, 1, 0.8, 0.35), Color(1, 0.55, 0.2, 0.75)][k]
+		for i in [26, 34, 70, 46, 34, 34, 54][k]:
 			var a := absf(fposmod(sin(i * 91.7) * 4375.5, 1.0))
 			var b := absf(fposmod(sin(i * 37.3) * 9137.3, 1.0))
 			var p := Vector2(fposmod(a * v.x * 1.3 - game.cam.x * (0.4 + b * 0.6) + sin(t * (0.4 + b) + i) * 30, v.x), fposmod(b * v.y + t * fall * (0.5 + a), v.y))
@@ -178,13 +232,23 @@ class Hud extends Node2D:
 		if game.red > 0: draw_rect(Rect2(Vector2.ZERO, v), Color(0.6, 0, 0.04, game.red * 0.4))
 		if game.mode == "title":
 			draw_rect(Rect2(Vector2.ZERO, v), Color(0.02, 0.03, 0.05, 0.55))
-			text(game.f_gore, v.y * 0.34, "APEX", 130, Color("d3131f"))
-			text(game.f_body, v.y * 0.34 + 60, "Everything here is at the top of the food chain.", 32, Color("dfe9e8"))
+			text(game.f_gore, game.menu_rect(0).position.y - 92, "APEX", 130, Color("d3131f"))
+			text(game.f_body, game.menu_rect(0).position.y - 32, "Everything here is at the top of the food chain.", 32, Color("dfe9e8"))
 			if v.y > v.x: text(game.f_body, v.y - 70, "Turn your phone sideways for a wider view", 26, Color("9fb8bd"))
 			menu()
 			return
+		if game.mode == "pass":
+			var a := clampf(minf(game.pass_t * 1.6, (5.0 - game.pass_t) * 2), 0, 1)
+			var e: Dictionary = Level.ERAS[Level.era_of(game.level.idx)]
+			draw_rect(Rect2(Vector2.ZERO, v), Color(0.02, 0.02, 0.03, clampf((5.2 - game.pass_t) * 2, 0, 1)))
+			text(game.f_body, v.y * 0.36, e.when, 34, Color(0.62, 0.72, 0.74, a))
+			text(game.f_gore, v.y * 0.36 + 84, e.name, 78, Color(0.83, 0.07, 0.12, a))
+			text(game.f_body, v.y * 0.36 + 146, "You wake as %s." % e.you, 34, Color(1, 1, 1, a))
+			if game.pass_note != "": text(game.f_body, v.y * 0.36 + 194, game.pass_note, 30, Color(1, 0.89, 0.65, a))
+			return
+		var gap := minf(38, (v.x - 340) / pl.max_hp)
 		for i in pl.max_hp:  # lives as fangs
-			var p := Vector2(122 + i * 38, 30)
+			var p := Vector2(122 + i * gap, 30)
 			var on: bool = i < pl.hp
 			draw_colored_polygon(PackedVector2Array([p, p + Vector2(24, 0), p + Vector2(19, 22), p + Vector2(8, 38), p + Vector2(4, 18)]), Color("f4efdf") if on else Color(1, 1, 1, 0.14))
 		var c := Vector2(66, 60)
@@ -198,7 +262,7 @@ class Hud extends Node2D:
 		if game.boss and is_instance_valid(game.boss) and game.boss.awake:
 			var w := minf(620, v.x - 80)
 			var y := v.y - 46 if v.x > v.y else 150.0
-			text(game.f_head, y - 12, "OLD RUIN, THE GRIZZLY" if game.boss.kind == "bear" else "THE WHITE DEATH", 26, Color("f1ede2"))
+			text(game.f_head, y - 12, game.BOSS[game.boss.kind][0], 26, Color("f1ede2"))
 			draw_rect(Rect2((v.x - w) / 2, y, w, 10), Color(0, 0, 0, 0.7))
 			draw_rect(Rect2((v.x - w) / 2, y, w * maxf(0, game.boss.hp) / game.boss.max_hp, 10), Color("c4101c"))
 		if game.cap_t > 0:
@@ -246,9 +310,10 @@ class Help extends Node2D:
 			["Claw up", "Hold your thumb up and tap Claw", "Hold W and press J or click", "Hold up and press X"],
 			["Claw down", "In the air, %s. You bounce off hits" % game.pad.word("dive")],
 			["Pounce", "The Pounce button", "L, Shift or right click", "B, RB or RT"] if pl.can_dash else ["Pounce", "Not learned yet"],
+			["Slam", "In the air, %s" % game.pad.word("slam")] if pl.can_slam else ["Slam", "Not learned yet"],
 			["Heal", "Hold Heal on the ground. Costs a third of your blood", "Hold H on the ground. Costs a third of your blood", "Hold Y on the ground. Costs a third of your blood"],
 			["Finish", "Claw a big animal again once it staggers"],
-			["Drop down", "On a wooden ledge, aim down and jump"],
+			["Drop down", "On a thin ledge, aim down and jump"],
 			["Swim", "Each jump is a stroke. Aim down to dive"],
 			["Body parts", "Tap Body to change what you wear", "I or Tab to change what you wear", "View to change what you wear"] if pl.owned.size() > 0 else ["Body parts", "Torn from your kills. Wear them for new abilities"],
 			["Pause", "The button at the top right", "Esc or P", "Menu"]]
@@ -294,17 +359,22 @@ class Body extends Node2D:
 			b.jaw = 0.5
 			icons[id] = b
 			add_child(b)
+	func shown(id: String) -> bool:   # this era's parts, and what you kept from earlier ones
+		return Parts.era(id) == Level.ERAS[Level.era_of(game.level.idx)].id or id in game.player.owned
 	func boxes() -> Dictionary:
 		var v: Vector2 = game.view
 		var out := {}
 		var side := 88.0
-		var w := minf(330, (v.x - side - 40) / 3)
-		var x0 := (v.x - side - w * 3) / 2 + side
+		var ids := Parts.ALL.keys().filter(shown)
+		var most := 3   # an heirloom can make a row of four
+		for s in Parts.SLOTS: most = maxi(most, ids.filter(func(id): return Parts.ALL[id].slot == s).size())
+		var w := minf(330, (v.x - side - 40) / most)
+		var x0 := (v.x - side - w * most) / 2 + side
 		var h := minf(150, (v.y - 110) / 5)
 		var y0 := 92.0 if v.x > v.y else 150.0
 		for i in Parts.SLOTS.size():
 			var n := 0
-			for id in Parts.ALL:
+			for id in ids:
 				if Parts.ALL[id].slot != Parts.SLOTS[i]: continue
 				out[id] = Rect2(x0 + n * w + 4, y0 + i * h + 4, w - 8, h - 8)
 				n += 1
@@ -323,33 +393,38 @@ class Body extends Node2D:
 				if far < best: best = far; to = id
 			pick = to
 			game.sfx.play("hit", -14, 2.0)
-		if i.get("ok", false) and pick in game.player.owned:
+		if i.get("ok", false) and pick in game.player.owned and game.mode == "body":
 			game.player.wear(pick); game.sfx.play("squelch", -4)
 	func shut() -> Rect2:
 		return Rect2(game.view.x - 160, 20, 140, 56)
 	func _process(_dt: float) -> void:
-		visible = game.mode == "body"
+		visible = game.mode in ["body", "heir"]
 		if not visible: return
 		var bs := boxes()
 		for id in icons:
 			var b: Beast = icons[id]
-			var r: Rect2 = bs[id]
 			b.visible = id in game.player.owned
+			if not b.visible: continue
+			var r: Rect2 = bs[id]
 			var wide := r.size.x > 250
 			var sp: Dictionary = Beast.SPEC[b.kind]
 			var span: float = {"head": sp.hs * 3.4, "leg": sp.H * 1.0 + sp.lw, "tail": sp.tail * 1.1, "wing": 60.0, "front": sp.L * 0.8}[b.only]
+			if b.kind == "queen": span *= 1.7
+			elif b.kind == "pede": span = 27.0 if b.only == "leg" else 56.0
 			b.scale = Vector2.ONE * (54.0 if wide else 27.0) / span
-			b.position = r.position + (Vector2(48, r.size.y * 0.5) if wide else Vector2(r.size.x - 34, 26))
+			b.position = r.position + (Vector2(48, r.size.y * 0.5) if wide else Vector2(r.size.x - 34, r.size.y - 24))
+			if b.kind == "pede": b.position.y += 12 * b.scale.y
 			if b.only in ["tail", "wing"]: b.position.x += 18
 		queue_redraw()
 	func _draw() -> void:
 		var v: Vector2 = game.view
 		var f: Font = game.f_body
 		draw_rect(Rect2(Vector2.ZERO, v), Color(0.03, 0.04, 0.06, 0.99))
-		draw_string(game.f_head, Vector2(28, 64), "YOUR BODY", HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color("d3131f"))
+		draw_string(game.f_head, Vector2(28, 64), "KEEP ONE" if game.mode == "heir" else "YOUR BODY", HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color("d3131f"))
+		if game.mode == "heir": draw_string(f, Vector2(270, 60) if v.x > v.y else Vector2(28, 116), "%s it again to take it with you. The rest sinks into the peat." % ("Tap" if game.pad.used else "Choose"), HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("ffe2a6"))
 		var s := shut()
 		draw_rect(s, Color(1, 1, 1, 0.12))
-		draw_string(f, s.position + Vector2(0, 38), "Close", HORIZONTAL_ALIGNMENT_CENTER, s.size.x, 30, Color.WHITE)
+		draw_string(f, s.position + Vector2(0, 38), "Not yet" if game.mode == "heir" else "Close", HORIZONTAL_ALIGNMENT_CENTER, s.size.x, 30, Color.WHITE)
 		var bs := boxes()
 		var seen := {}
 		for id in bs:
@@ -358,7 +433,7 @@ class Body extends Node2D:
 			if not seen.has(p.slot):
 				seen[p.slot] = true
 				draw_string(f, Vector2(r.position.x - 84, r.get_center().y + 9), Parts.TITLE[p.slot], HORIZONTAL_ALIGNMENT_LEFT, 80, 28, Color("9fb8bd"))
-			var on: bool = game.player.has(id)
+			var on: bool = game.player.has(id) if game.mode != "heir" else id == pick
 			var got: bool = id in game.player.owned
 			draw_rect(r, Color("5a1218") if on else Color(1, 1, 1, 0.08 if got else 0.03))
 			if on: draw_rect(r, Color("ff3b46"), false, 3)
@@ -369,7 +444,9 @@ class Body extends Node2D:
 			var wide := r.size.x > 250
 			var x := r.position.x + (100 if wide else 10)
 			var w := r.size.x - (108 if wide else 18)
-			draw_string(f, Vector2(x, r.position.y + 32), p.name, HORIZONTAL_ALIGNMENT_LEFT, w if wide else w - 40, 27 if wide else 25, Color.WHITE)
+			var size := 27 if wide else 25
+			size = int(minf(size, size * w / f.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x))
+			draw_string(f, Vector2(x, r.position.y + 32), p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color.WHITE)
 			draw_multiline_string(f, Vector2(x, r.position.y + 58), p.does, HORIZONTAL_ALIGNMENT_LEFT, w, 23, 3, Color("c9d6d6"))
 
 func _ready() -> void:
@@ -430,10 +507,10 @@ func relayout() -> void:
 	view = get_viewport_rect().size
 	pad.layout(view)
 
-func restart() -> void:   # a new hunt; body parts carry over unless wiped
+func restart(area: int = Level.ERAS[0].areas[0]) -> void:   # a new hunt; body parts carry over unless wiped
 	clock = 0; kills = 0; deaths = 0
-	felled = []; got_hearts = []; cp_area = 0; den = 0
-	player.can_dash = false; player.max_hp = 5
+	felled = []; got_hearts = []; cp_area = area; den = 0
+	player.can_dash = false; player.can_slam = false; player.heirs = []; player.max_hp = 5
 	respawn()
 
 func respawn() -> void:
@@ -449,6 +526,8 @@ func travel(area: int, back := false) -> void:
 	for e in enemies: e.queue_free()
 	enemies.clear(); shots.clear(); fx.wipe()
 	level.load_area(area)
+	player.art.setup(Level.ERAS[Level.era_of(area)].body)
+	player.slam = false; player.slow = 0
 	hanging = level.icicles.duplicate()
 	boss = null; focus = null; zoom_to = base_zoom()
 	populate()
@@ -473,7 +552,7 @@ func populate() -> void:
 		if tag in felled or tag in here or (not here.is_empty() and p.distance_to(player.position) < 700): continue
 		var e := Enemy.new().setup(s[0], p, self, s.size() > 3)
 		e.tag = tag
-		if s[0] == "shark": e.pool = level.pool_at(s[1], s[2] - 1)
+		if e.swims(): e.pool = level.pool_at(s[1], s[2] - 1)
 		actors.add_child(e); actors.move_child(e, 0)
 		enemies.append(e)
 		if e.boss: boss = e
@@ -481,8 +560,9 @@ func populate() -> void:
 # --- saving ---------------------------------------------------------------
 
 func save_game() -> void:
-	var d := {v = 1, area = cp_area, den = den, owned = player.owned, worn = player.worn, dash = player.can_dash, max_hp = player.max_hp,
+	var d := {v = 1, area = cp_area, den = den, owned = player.owned, worn = player.worn, dash = player.can_dash, slam = player.can_slam, heirs = player.heirs, max_hp = player.max_hp,
 		felled = felled, hearts = got_hearts, clock = clock, kills = kills, deaths = deaths, luck = luck, sound = sfx.on, buzz = buzz, full = full}
+	if not other.is_empty(): d.other = other
 	saved = d
 	if save_path == "": return
 	var t := JSON.stringify(d)
@@ -511,7 +591,8 @@ func load_save(d: Dictionary) -> void:
 	player.worn = {}
 	for s in d.worn: if Parts.ALL.has(d.worn[s]): player.worn[s] = d.worn[s]
 	player.art.graft = player.worn
-	player.can_dash = d.dash; player.max_hp = int(d.max_hp)
+	player.can_dash = d.dash; player.can_slam = d.get("slam", false); player.max_hp = int(d.max_hp)
+	player.heirs = d.get("heirs", []); other = d.get("other", {})
 	felled = d.felled; got_hearts = d.hearts
 	clock = d.clock; kills = int(d.kills); deaths = int(d.deaths); luck = d.luck
 	respawn()
@@ -522,9 +603,11 @@ func menu() -> Array:   # [id, label]
 	var snd := ["sound", "Sound: %s" % ("on" if sfx.on else "off")]
 	match mode:
 		"title":
-			var m := [["new", "Tap again to erase your hunt" if sure else "New hunt"], snd]
+			var m := [["new", "Tap again to erase this hunt" if sure else "New hunt"], snd]
 			m.append(["help", "How to play"])
-			if not saved.is_empty(): m.push_front(["continue", "Continue"])
+			if not saved.is_empty():
+				m.push_front(["continue", "Continue"])
+				if saved.has("other"): m.insert(1, ["other", "Other hunt: %s" % Level.NAMES[int(saved.other.area)]])
 			if desktop: m.append_array([["full", full_label()], ["exit", "Quit"]])
 			return m
 		"pause":
@@ -535,6 +618,10 @@ func menu() -> Array:   # [id, label]
 		"won": return [["resume", "Keep hunting"], ["quit", "Quit to title"]]
 	return []
 
+func menu_ids(m: String) -> Array:
+	mode = m
+	return menu().map(func(q): return q[0])
+
 func full_label() -> String:
 	return "Fullscreen: %s" % ("on" if full else "off")
 
@@ -543,7 +630,7 @@ func set_full(v: bool) -> void:
 	if desktop and save_path != "": get_tree().root.mode = Window.MODE_FULLSCREEN if v else Window.MODE_WINDOWED
 
 func menu_rect(k: int) -> Rect2:
-	var top := view.y * (0.55 if mode != "pause" else 0.27)
+	var top: float = view.y * ({"pause": 0.27, "title": 0.46}.get(mode, 0.55))
 	if view.y > view.x: top = view.y * (0.52 if mode != "pause" else 0.3)
 	var gap := minf(84, (view.y - top - 12) / menu().size())   # squeeze long menus onto short screens
 	return Rect2(view.x / 2 - 240, top + k * gap, 480, gap - 10)
@@ -554,10 +641,17 @@ func choose(id: String) -> void:
 	match id:
 		"continue": load_save(saved)
 		"new":
-			if not saved.is_empty() and not sure: sure = true; return
+			if saved.has("other") and not sure: sure = true; return   # with two hunts, the current one makes way
 			sure = false
+			if not saved.is_empty():
+				other = saved.other if saved.has("other") else saved
 			player.owned = []; player.worn = {}; player.art.graft = player.worn; luck = 0
-			restart(); save_game()
+			restart(); save_game(); begin("")
+		"other":   # swap the two hunts
+			var o: Dictionary = saved.other.duplicate()
+			var mine := saved.duplicate()
+			mine.erase("other"); o.other = mine
+			load_save(o); save_game()
 		"resume": mode = "play"
 		"help": help.from = mode; help.sel = sel; mode = "help"; return
 		"den": respawn()
@@ -578,7 +672,7 @@ func rumble(ms: int) -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and pad: pad.let_go()
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and not saved.is_empty() and (mode in ["play", "pause", "body", "won"] or (mode == "help" and help.from == "pause")): save_game()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not saved.is_empty() and (mode in ["play", "pause", "body", "heir", "pass", "won"] or (mode == "help" and help.from == "pause")): save_game()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and mode == "play" and save_path != "" and not bot.is_valid(): mode = "pause"
 
 func base_zoom() -> float:
@@ -612,6 +706,22 @@ func step(dt: float) -> void:
 	elif mode == "help":
 		if i.get("ok", false) or i.get("menu", false) or i.get("back", false) or body.shut().has_point(i.get("spot", Vector2.INF)): mode = help.from; sel = help.sel
 		return
+	elif mode == "pass":
+		pass_t += dt
+		if pass_t > 5.2 or (pass_t > 0.7 and (i.jump_p or i.atk_p or i.get("ok", false) or i.get("spot", Vector2.INF) != Vector2.INF)): mode = "play"; card_t = 3.2
+		return
+	elif mode == "heir":
+		if i.get("menu", false) or i.get("back", false) or body.shut().has_point(i.get("spot", Vector2.INF)):
+			mode = "play"; player.position.x = level.exit_.position.x - 40; player.vel = Vector2.ZERO
+			return
+		body.steer(i)
+		if i.get("ok", false): ascend(body.pick); return
+		var bs := body.boxes()
+		for id in bs:
+			if bs[id].has_point(i.get("spot", Vector2.INF)) and id in player.owned:
+				if body.pick == id: ascend(id); return
+				body.pick = id; sfx.play("squelch", -4)
+		return
 	elif mode == "body":
 		if i.get("body", false) or i.get("menu", false) or i.get("back", false) or body.shut().has_point(i.get("spot", Vector2.INF)): mode = "play"
 		else:
@@ -621,20 +731,23 @@ func step(dt: float) -> void:
 				if bs[id].has_point(i.get("spot", Vector2.INF)) and id in player.owned:
 					player.wear(id); sfx.play("squelch", -4)
 		return
-	elif i.get("body", false) and mode == "play" and player.owned.size() > 0: mode = "body"; body.pick = player.owned[-1]
+	elif i.get("body", false) and mode == "play" and player.owned.size() > 0: mode = "body"; body.pick = player.owned[-1]; player.slam = false
 	elif frozen > 0: frozen -= dt
 	elif mode == "play":
 		clock += dt
 		player.step(dt, i)
+		var ed := dt * (0.35 if player.slow > 0 else 1.0)
 		for e in enemies.duplicate():
+			if player.eyes_cd <= 0 and player.has("eyes") and e.st in ["wind", "act"] and e.tm < 0.2 and e.position.distance_to(player.position) < 260:
+				player.eyes_cd = 5; player.slow = 0.8; sfx.play("heal", -8, 0.6)
 			if e.bleed > 0 and e.stag <= 0:
 				e.bleed -= dt
-				if randf() < 0.3: fx.spray(e.position - Vector2(0, e.hh * 0.5), Vector2.UP, 1, 120, 1.4)
+				if randf() < 0.3: fx.spray(e.position - Vector2(0, e.hh * 0.5), Vector2.UP, 1, 120, 1.4, e.kind)
 				if e.bleed <= 0:
 					hit(e, 1, Vector2.UP, true)
 					if mode != "play" or e.is_queued_for_deletion(): continue
-			if absf(e.position.x - player.position.x) < 1100 and absf(e.position.y - player.position.y) < 700: e.step(dt)
-		_shots(dt)
+			if absf(e.position.x - player.position.x) < 1100 and absf(e.position.y - player.position.y) < 700: e.step(ed)
+		_shots(ed)
 		_loot(dt)
 		_contact()
 		_places()
@@ -681,13 +794,23 @@ func _places() -> void:
 			hanging.erase(c); shots.append([p + Vector2(0, 36), Vector2(0, 40), "ice", 5.0])
 			sfx.play("crunch", -6, 2.0)
 	if level.exit_.has_point(player.position - Vector2(0, 10)):
-		cp_area = level.idx + 1; den = 0
+		var on := Level.beside(level.idx, 1)
+		if on < 0:   # the end of an era
+			for l in loot: gain(l.id, true); l.n.queue_free()
+			loot.clear()
+			player.slam = false; player.dash_t = 0; mode = "heir"; body.pick = "" if player.owned.is_empty() else player.owned[-1]
+			if player.owned.is_empty(): ascend("")
+			return
+		cp_area = on; den = 0
 		travel(cp_area); save_game(); return
-	if level.idx > 0 and player.position.x < 0.7 * T:
-		travel(level.idx - 1, true); return
-	if level.shrine != null and not player.can_dash and player.position.distance_to(level.shrine) < 62:
-		player.can_dash = true
-		hint = "You learned to POUNCE. %s, even in mid-air" % pad.word("dash"); hint_t = 5
+	if player.position.x < 0.7 * T and Level.beside(level.idx, -1) >= 0:
+		travel(Level.beside(level.idx, -1), true); return
+	for a in level.vents:
+		if burning(a) > 0.4 and player.inv <= 0 and Rect2(a[0] * T + 6, a[1] * T - 118, T - 12, 118).intersects(player.box()): hurt(Vector2(signf(player.position.x - (a[0] + 0.5) * T), -0.6))
+	if level.shrine != null and not player.knows(level.gift) and player.position.distance_to(level.shrine) < 62:
+		if level.gift == "slam": player.can_slam = true; hint = "You learned to SLAM. In the air, %s" % pad.word("slam")
+		else: player.can_dash = true; hint = "You learned to POUNCE. %s, even in mid-air" % pad.word("dash") + (". Slam is now thumb down and Pounce" if player.can_slam and pad.used else ". Slam is now down and Pounce" if player.can_slam else "")
+		hint_t = 6
 		sfx.play("roar"); shake = 8; red = 0.5
 		fx.dust(level.shrine - Vector2(0, 40), 40, Color("ffd98a"), 380)
 		save_game()
@@ -696,15 +819,40 @@ func _places() -> void:
 		level.shut = true
 		sfx.play("roar", 5, 0.8); shake = 14
 		boss.art.jaw = 1
-		hint = "OLD RUIN HAS NOT EATEN TODAY" if boss.kind == "bear" else "THE WHITE DEATH SMELLS YOU"; hint_t = 2.2
+		hint = BOSS[boss.kind][1]; hint_t = 2.2
 	if level.spiked(player.position):
 		hurt(Vector2.UP, true)
 
+# 0 quiet, -1 about to burn, otherwise how high the flame stands.
+func burning(a: Array) -> float:
+	if a.size() > 2 and not (boss and is_instance_valid(boss) and boss.awake and boss.stag <= 0 and boss.hp <= boss.max_hp / 2): return 0.0
+	var u := fposmod(clock + a[0] * 0.37, 3.4)
+	return 0.0 if u < 1.7 else -1.0 if u < 2.6 else minf(1, minf((u - 2.6) * 8, (3.4 - u) * 5))
+
+func goes_on() -> bool:
+	return level.exit_.has_area() and Level.beside(level.idx, 1) < 0
+
+func begin(note: String) -> void:
+	mode = "pass"; pass_t = 0; pass_note = note; card_t = 0; hint_t = 0; cap_t = 0
+
+# Leaves an era for the next one, keeping one part, every move and every heart.
+func ascend(id: String) -> void:
+	if id != "" and id not in player.owned: return
+	if id != "" and id not in player.heirs: player.heirs.append(id)
+	player.owned = player.heirs.duplicate(); player.worn = {}
+	for k in player.owned: player.worn[Parts.ALL[k].slot] = k
+	player.art.graft = player.worn; player.meals = 0
+	luck = 0; den = 0
+	cp_area = Level.ERAS[Level.era_of(level.idx) + 1].areas[0]
+	respawn(); save_game()
+	sfx.play("roar", 0, 0.7)
+	begin("" if id == "" else "%s came with you." % Parts.ALL[id].name)
+
 func _contact() -> void:
-	if player.inv > 0 or player.dash_t > 0 or mode != "play": return
+	if player.inv > 0 or player.dash_t > 0 or player.slam or mode != "play": return
 	var b := player.box()
 	for e in enemies:
-		if e.stag > 0: continue
+		if e.stag > 0 or e.flipped > 0 or e.held > 0: continue
 		if (e.strike.has_area() and e.strike.intersects(b)) or e.box().grow(-5 if not e.boss else -16).intersects(b):
 			hurt(Vector2(signf(player.position.x - e.position.x), -0.6)); return
 	for s in shots:
@@ -720,7 +868,7 @@ func hurt(dir: Vector2, spikes := false) -> void:
 		return
 	player.hp -= 1
 	player.inv = 1.2
-	player.dash_t = 0
+	player.dash_t = 0; player.slam = false
 	rumble(70)
 	sfx.play("hurt"); shake = 12; red = 1; frozen = 0.09
 	fx.spray(player.position - Vector2(0, 24), dir, 22)
@@ -729,11 +877,42 @@ func hurt(dir: Vector2, spikes := false) -> void:
 		mode = "dead"; deaths += 1; cap_t = 0; sel = 0
 		player.visible = false
 		sfx.play("crunch"); sfx.play("squelch")
-		tear("tiger", player.position, player.face, Vector2(dir.x, -0.8), "burst")
+		tear(player.art.kind, player.position, player.face, Vector2(dir.x, -0.8), "burst")
 	elif spikes:
 		player.position = player.safe; player.vel = Vector2.ZERO
 
 # --- the player's attacks -------------------------------------------------
+
+func slam_meets(p: Player) -> bool:
+	for e in enemies: if e.stag <= 0 and p.box().intersects(e.box()): return true
+	return false
+
+# The end of a slam: hurts everything close by, turns a pede on its back and goes through rotten wood.
+func slam(p: Player) -> void:
+	var far := 150.0 if p.has("plates") else 95.0
+	var met := false
+	p.inv = maxf(p.inv, 0.3)
+	shake = maxf(shake, 9); rumble(60)
+	sfx.play("boom", -2); fx.dust(p.position, 18, Color("ffe2a6"), 260)
+	for s in [-1, 1]: fx.arc(p.position + Vector2(0, -8), 0.0 if s > 0 else PI, far * 0.8)
+	var r := Rect2(p.position + Vector2(-far, -58), Vector2(far * 2, 72))
+	for e in enemies.duplicate():
+		if not r.intersects(e.box()): continue
+		met = true
+		if e.kind == "pede" and e.stag <= 0: e.flipped = 3.2; e.strike = Rect2(); e.vel = Vector2(0, -260); sfx.play("crunch", 2)
+		elif not e.big(): e.held = 0.5
+		hit(e, 3 if p.has("plates") else 2, Vector2(signf(e.position.x - p.position.x), -0.4))
+	if mode != "play": return
+	var broke := false
+	for x in [0, -20, 20]: broke = break_wood(p.position + Vector2(x, 8)) or broke
+	if broke: p.floor_ = false; p.vel.y = 120
+	elif met and not p.floor_: p.vel.y = -560; p.dash_ok = true; p.air_jump = true
+
+func break_wood(p: Vector2) -> bool:
+	var gone := level.smash(int(p.x / T), int(p.y / T))
+	for q in gone: fx.dust(q, 12, Color("8a5a30"), 300)
+	if gone.size() > 0: sfx.play("crunch", 4, 0.7); sfx.play("boom", -4)
+	return gone.size() > 0
 
 func claw(r: Rect2, d: Vector2, dmg := 1) -> bool:
 	var got := false
@@ -755,6 +934,10 @@ func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 	if e.stag > 0:
 		if mode == "play": execute(e)
 		return
+	if not bleeding and not player.slam and e.armoured(d) and not player.has("queenclaw") and d != Vector2.UP:
+		sfx.play("hit", -2, 2.6); fx.dust(e.position - Vector2(signf(e.position.x - player.position.x) * e.hw * 0.7, e.hh * 0.6), 7, Color("ffe2a6"), 260)
+		return
+	if player.has("pincers") and not bleeding and not e.big(): e.held = 0.7
 	e.hp -= dmg
 	if player.has("fangs") and not bleeding and e.bleed <= 0: e.bleed = 1.1
 	e.art.flash = 1.0
@@ -762,20 +945,21 @@ func hit(e: Enemy, dmg: int, d: Vector2, bleeding := false) -> void:
 	player.blood = minf(100, player.blood + (0 if bleeding else 19 if player.has("mane") else 11))
 	player.art.gore = minf(1, player.art.gore + 0.07)
 	var at := e.position + Vector2(clampf(player.position.x - e.position.x, -e.hw * 0.7, e.hw * 0.7), -e.hh * 0.55)
-	fx.spray(at, (d + Vector2(0, -0.35)).normalized(), 16)
-	fx.spray(at, -d, 5, 220)
+	fx.spray(at, (d + Vector2(0, -0.35)).normalized(), 16, 420.0, 0.7, e.kind)
+	fx.spray(at, -d, 5, 220, 0.7, e.kind)
 	sfx.play("hit"); sfx.play("squelch", -7, 1.4)
 	frozen = 0.0 if bleeding else 0.045; shake = maxf(shake, 4)
 	if not e.boss: e.vel.x += d.x * (190 if not e.big() else 70)
 	if e.hp <= 0:
 		if e.big():
+			if e.kind == "pede": e.flipped = 0; e.art.rotation = 0; e.art.position.y = 0
 			e.stag = 4.0 if not e.boss else 60.0
 			e.strike = Rect2()
 			sfx.play("growl", 2, 0.8); shake = 10
 		else: die(e, d)
 
 func die(e: Enemy, d: Vector2) -> void:
-	kills += 1
+	kills += 1; ate()
 	if e.boss or e.size > 1: felled.append(e.tag)
 	rumble(40)
 	enemies.erase(e)
@@ -790,19 +974,38 @@ func die(e: Enemy, d: Vector2) -> void:
 	player.blood = minf(100, player.blood + 12)
 	player.art.gore = minf(1, player.art.gore + 0.2)
 
+func ate() -> void:   # the gulper's maw feeds you
+	player.meals += 1
+	if player.has("maw") and player.meals % 2 == 0 and player.hp < player.max_hp: player.hp += 1; sfx.play("heal")
+
+func hatch(p: Vector2) -> void:
+	var e := Enemy.new().setup("scorp", p, self).whelp()
+	e.tag = "whelp"; e.face = signf(player.position.x - p.x); e.vel = Vector2(e.face * 60, -300)
+	actors.add_child(e); enemies.append(e)
+
 func tear(kind: String, p: Vector2, face: float, d: Vector2, how: String, size := 1.0) -> void:
 	var s: Dictionary = Beast.SPEC[kind]
 	var mid := p + Vector2(0, (-s.H - 4) * size)
 	var v := (d.normalized() + Vector2(0, -0.8)) * 330
-	fx.spray(mid, d + Vector2(0, -0.6), 46, 560, 0.9)
-	fx.spray(mid, Vector2.UP, 26, 480, 1.4)
+	fx.spray(mid, d + Vector2(0, -0.6), 46, 560, 0.9, kind)
+	fx.spray(mid, Vector2.UP, 26, 480, 1.4, kind)
 	var end := mid + Vector2(face * s.L * 0.6, -4)
 	if kind == "eagle":
 		fx.gib(kind, "head", end, face, v + Vector2(0, -190))
 		for k in 2: fx.gib(kind, "wing", mid, face, v.rotated(randf_range(-0.9, 0.9)))
 		fx.gib(kind, "torso", mid, face, v * 0.4, true)
 		return
-	if kind == "shark":
+	if kind == "fly":
+		fx.gib(kind, "head", end, face, v + Vector2(0, -190))
+		for k in 4: fx.gib(kind, "wing", mid, face, v.rotated(randf_range(-1.2, 1.2)))
+		fx.gib(kind, "torso", mid, face, v * 0.4, true)
+		return
+	if kind == "pede":
+		fx.gib(kind, "head", end, face, v + Vector2(0, -190), false, size)
+		for k in 3: fx.gib(kind, ["front", "tail", "rear"][k], mid + Vector2((k - 1) * 42 * size, 0), face, v.rotated((k - 1) * 0.5) * 0.7, false, size)
+		for k in 3: fx.gib(kind, "leg", mid, face, v.rotated(randf_range(-1.1, 1.1)), false, size)
+		return
+	if kind in ["shark", "gulper"]:
 		fx.gib(kind, "head", end, face, v + Vector2(0, -190))
 		fx.gib(kind, "torso", mid, face, v * 0.5, true)
 		fx.gib(kind, "tail", mid - Vector2(face * 40, 0), face, v * 0.6 + Vector2(-face * 150, -120))
@@ -820,7 +1023,7 @@ func wait(t: float) -> void:
 # A staggered beast can be finished: three bites, then something comes off.
 func execute(e: Enemy) -> void:
 	mode = "kill"
-	var low: bool = e.kind in ["croc", "komodo"]
+	var low: bool = e.kind in ["croc", "komodo", "scorp", "pede", "queen"]
 	if e.boss or e.size > 1: felled.append(e.tag)
 	var side := signf(player.position.x - e.position.x)
 	if side == 0: side = -e.face
@@ -834,7 +1037,7 @@ func execute(e: Enemy) -> void:
 	pa.air = false; pa.run = 0
 	player.position = Vector2(throat.x + side * 34, y - (e.hh * 0.42 if not low else 0.0))
 	focus = throat + Vector2(0, -10); zoom_to = base_zoom() * 1.75
-	if low: e.art.rotation = PI; e.art.position.y = -e.hh * 0.9
+	if low: e.art.limp = true; e.art.crouch = 0; e.art.rotation = PI; e.art.position.y = -e.hh * 0.9
 	sfx.play("growl", 3, 0.8)
 	for k in 3:
 		pa.jaw = 1.0; pa.head_rot = -0.35
@@ -844,8 +1047,8 @@ func execute(e: Enemy) -> void:
 		sfx.play("crunch", 2, 1.0 - k * 0.12); sfx.play("squelch", 3)
 		shake = 7 + k * 3; red = 0.6
 		pa.gore = minf(1, pa.gore + 0.3); e.art.gore = 1; e.art.jaw = 1; e.art.head_rot = randf_range(-0.6, 0.6)
-		fx.spray(throat, Vector2(side * 0.6, -1), 34, 520, 0.8)
-		fx.spray(throat, Vector2(-side, -0.5), 18, 380, 0.7)
+		fx.spray(throat, Vector2(side * 0.6, -1), 34, 520, 0.8, e.kind)
+		fx.spray(throat, Vector2(-side, -0.5), 18, 380, 0.7, e.kind)
 		for w in 4:  # shake the bite
 			player.position.x += 5 if w % 2 else -5
 			await wait(0.045)
@@ -855,17 +1058,17 @@ func execute(e: Enemy) -> void:
 	var s: Dictionary = Beast.SPEC[e.kind]
 	rumble(180)
 	if low:
-		say("DISEMBOWELLED", 1.6)
+		say(BOSS[e.kind][2] if e.boss else "DISEMBOWELLED", 2.0 if e.boss else 1.6)
 		enemies.erase(e); e.visible = false
 		tear(e.kind, e.position, side, Vector2(-side * 0.4, -1), "half", e.size)
 	else:
-		say({"lion": "THE KING IS HEADLESS", "bear": "OLD RUIN, RUINED", "polar": "RED SNOW"}.get(e.kind, "DECAPITATED"), 2.0)
+		say(BOSS[e.kind][2] if e.boss else "THE KING IS HEADLESS" if e.kind == "lion" else "DECAPITATED", 2.0)
 		e.art.headless = true
 		fx.gib(e.kind, "head", e.position + Vector2(side * (s.L * 0.6 * e.size), -e.hh * 0.8), side, Vector2(side * 210, -640), false, e.size)
 	var stump: Vector2 = e.position + e.art.neck() * Vector2(side, 1) * e.size
 	for k in (9 if not e.boss else 18):  # arterial spray in pulses
 		if not low: fx.spray(stump, Vector2(side * 0.35, -1), 15 if k % 3 else 34, 640, 0.28)
-		else: fx.spray(throat, Vector2.UP, 14, 460, 0.8)
+		else: fx.spray(throat, Vector2.UP, 14, 460, 0.8, e.kind)
 		await wait(0.085)
 	Engine.time_scale = 1
 	if not low:
@@ -877,7 +1080,7 @@ func execute(e: Enemy) -> void:
 	var was_boss := e.boss
 	drop_part(e.kind, e.position)
 	e.queue_free()
-	kills += 1
+	kills += 1; ate()
 	player.hp = mini(player.max_hp, player.hp + (2 if player.has("mane") else 1)); player.blood = 100
 	pa.rotation = 0; pa.head_rot = 0; pa.jaw = 0
 	player.position = Vector2(clampf(player.position.x, 3 * T, (level.W - 5) * T), y - 1)
@@ -886,6 +1089,7 @@ func execute(e: Enemy) -> void:
 	mode = "play"
 	if was_boss:
 		boss = null; shots.clear()
+		for q in enemies.duplicate(): if q.tag == "whelp": die(q, Vector2.UP)
 		level.shut = false
 		sfx.play("roar", 5, 1.2)
 		save_game()
@@ -905,7 +1109,7 @@ func drop_part(kind: String, p: Vector2) -> void:
 	var b := Beast.new().setup(kind)
 	b.only = Parts.ALL[id].icon
 	b.gore = 1
-	b.scale = Vector2.ONE * (0.9 if kind not in ["bear", "polar"] else 0.6)
+	b.scale = Vector2.ONE * (0.9 if kind not in ["bear", "polar", "queen"] else 0.5)
 	b.position = p - Vector2(0, 40)
 	actors.add_child(b)
 	loot.append({id = id, n = b, vel = Vector2(0, -420), life = 0.0})
